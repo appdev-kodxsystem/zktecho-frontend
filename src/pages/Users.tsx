@@ -29,8 +29,7 @@ export function temporaryPassword() {
 }
 
 export function UsersPage() {
-  const { role, employees, everyone, notify } = useStore()
-  const isSuper = role === 'superadmin'
+  const { employees, everyone, notify } = useStore()
   const [accounts, setAccounts] = useState<Account[] | null>(null)
   const [error, setError] = useState('')
   const [dialog, setDialog] = useState<{ kind: 'add' } | { kind: 'reset'; user: Account } | { kind: 'toggle'; user: Account } | { kind: 'delete'; user: Account } | null>(null)
@@ -45,7 +44,7 @@ export function UsersPage() {
 
   return (
     <>
-      <PageHead title="Accounts" sub={isSuper ? 'The admin and the employees who can sign in. There is one super admin (you) and at most one admin.' : 'Sign-in accounts for employees, so they can see their own attendance and salary.'}>
+      <PageHead title="Accounts" sub="Sign-in accounts for employees, so they can see their own attendance and salary. Admins are managed under Admins.">
         <button type="button" className="btn primary" onClick={() => setDialog({ kind: 'add' })}><Plus size={16} aria-hidden /> Add account</button>
       </PageHead>
       {error && <p className="problem" role="alert">{error}</p>}
@@ -80,7 +79,7 @@ export function UsersPage() {
       </section>
 
       {dialog?.kind === 'add' && (
-        <AddAccount canAddAdmin={isSuper && !(accounts ?? []).some((a) => a.role === 'admin')} taken={new Set((accounts ?? []).map((a) => a.employeeId))} choices={employees}
+        <AddAccount canAddAdmin={false} taken={new Set((accounts ?? []).map((a) => a.employeeId))} choices={employees}
           onClose={() => setDialog(null)} onDone={(msg) => { notify(msg); load() }} />
       )}
       {dialog?.kind === 'delete' && (
@@ -90,7 +89,7 @@ export function UsersPage() {
             notify(`${dialog.user.name}'s account was deleted.`)
             load()
           }}>
-          <p>They can no longer sign in.{dialog.user.employeeId ? ' Their employee record and attendance are kept.' : ' You can then create a different admin account.'}</p>
+          <p>They can no longer sign in.{dialog.user.employeeId ? ' Their employee record and attendance are kept.' : ''}</p>
         </Modal>
       )}
       {dialog?.kind === 'reset' && <ResetPassword user={dialog.user} onClose={() => setDialog(null)} onDone={(msg) => { notify(msg); load() }} />}

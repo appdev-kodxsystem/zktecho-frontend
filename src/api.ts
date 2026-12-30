@@ -10,6 +10,15 @@ export class ApiError extends Error {
   }
 }
 
+/** The business the super admin is looking at. Sent with every request as X-Org-Id. */
+const ORG_KEY = 'attendance-org'
+let orgChoice: string | null = (() => { try { return localStorage.getItem(ORG_KEY) } catch { return null } })()
+export const getOrgChoice = () => orgChoice
+export function setOrgChoice(id: string | null) {
+  orgChoice = id
+  try { id ? localStorage.setItem(ORG_KEY, id) : localStorage.removeItem(ORG_KEY) } catch { /* storage blocked */ }
+}
+
 let accessToken: string | null = null
 let refreshing: Promise<boolean> | null = null
 let onSignedOut: () => void = () => {}
@@ -39,6 +48,7 @@ export const http = axios.create({ baseURL: `${BASE}/api`, timeout: 30_000, head
 
 http.interceptors.request.use((config: Config) => {
   if (!config.public && accessToken) config.headers.Authorization = `Bearer ${accessToken}`
+  if (!config.public && orgChoice) config.headers['X-Org-Id'] = orgChoice
   return config
 })
 
@@ -79,6 +89,8 @@ export interface SessionUser {
   role: 'employee' | 'admin' | 'superadmin'
   employeeId: string | null
   mustChangePassword: boolean
+  orgId?: number | null
+  orgName?: string | null
 }
 export interface Session {
   accessToken: string
@@ -118,6 +130,7 @@ export const auth = {
     return (await request<{ user: SessionUser }>('GET', '/auth/me')).user
   },
   async login(email: string, password: string) {
+    setOrgChoice(null) // a different person may sign in than last time
     return keep(await request<Session>('POST', '/auth/login', { email, password }, { public: true }))
   },
   async changePassword(currentPassword: string, newPassword: string) {
@@ -130,6 +143,7 @@ export const auth = {
     const token = storage.get()
     accessToken = null
     storage.set(null)
+    setOrgChoice(null)
     if (token) await request('POST', '/auth/logout', { refreshToken: token }, { public: true }).catch(() => {})
   },
 }

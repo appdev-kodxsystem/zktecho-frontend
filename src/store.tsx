@@ -1,6 +1,6 @@
 import { CircleCheck } from 'lucide-react'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { api, ApiError } from './api'
+import { api, ApiError, getOrgChoice, setOrgChoice } from './api'
 import { useAuth } from './auth'
 import { needsSetup, punchKey, type PunchIndex, type Records } from './lib/attendance'
 import { cleanTheme } from './lib/theme'
@@ -13,6 +13,8 @@ interface Loaded {
   all: Employee[]
   punches: PunchIndex
   leaves: Record<string, Leave>
+  org: Payload['org']
+  orgs: NonNullable<Payload['orgs']>
 }
 
 export interface Store extends StoreExtras {
@@ -88,7 +90,12 @@ interface Payload {
   employees: Employee[]
   punches: Punch[]
   leaves: (Leave & { employeeId: string; date: string })[]
+  org: { id: number; name: string } | null
+  orgs?: { id: number; name: string; logo: string | null; theme: { brand?: string } | null; employees: number; admins: number }[]
 }
+
+interface AdminDto { id: number; name: string; email: string; active: boolean; createdAt: string }
+const toAdmin = (a: AdminDto): OrgAdmin => ({ id: String(a.id), name: a.name, email: a.email, active: a.active, addedOn: a.createdAt.slice(0, 10) })
 
 function shape(p: Payload): Loaded {
   return {
@@ -98,6 +105,8 @@ function shape(p: Payload): Loaded {
     all: p.employees,
     punches: new Map(p.punches.map((x) => [punchKey(x.userId, x.date), x])),
     leaves: Object.fromEntries(p.leaves.map((l) => [punchKey(l.employeeId, l.date), { by: l.by, markedOn: l.markedOn, reason: l.reason }])),
+    org: p.org,
+    orgs: p.orgs ?? [],
   }
 }
 
@@ -107,10 +116,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [failed, setFailed] = useState('')
   const [toast, setToast] = useState<{ id: number; message: string } | null>(null)
   const latest = useRef(0)
+  const [admins, setAdmins] = useState<Record<string, OrgAdmin[]>>({})
+  const asked = useRef(new Set<string>())
 
   const refresh = useCallback(async () => {
     const ticket = ++latest.current
-    const payload = await api<Payload>('GET', '/data')
+    let payload: Payload
+    try {
+      payload = await api<Payload>('GET', '/data')
+    } catch (e) {
+      // The business that was open was deleted: fall back to the first one.
+      if (!(e instanceof ApiError && e.status === 404 && getOrgChoice())) throw e
+      setOrgChoice(null)
+      payload = await api<Payload>('GET', '/data')
+    }
     if (ticket === latest.current) {
       setData(shape(payload))
       setFailed('')
@@ -136,6 +155,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer)
   }, [toast])
 
+  const loadAdmins = useCallback(async (orgId: string) => {
+    const r = await api<{ admins: AdminDto[] }>('GET', `/organizations/${orgId}/admins`)
+    setAdmins((a) => ({ ...a, [orgId]: r.admins.map(toAdmin) }))
+  }, [])
+
   const notify = useCallback((message: string) => setToast({ id: Date.now(), message }), [])
 
   const value = useMemo<Store | null>(() => {
@@ -155,10 +179,53 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       removed: data.all.filter((e) => e.removed),
       pending: data.all.filter((e) => needsSetup(e) && !e.removed),
       connected: true,
-      multiOrg: false,
-      org: { id: '1', name: data.settings.restaurant },
-      orgs: [],
-      adminsOf: () => [],
+      multiOrg: user.role === 'superadmin',
+      org: { id: String(data.org?.id ?? 0), name: data.org?.name ?? 'No business yet' },
+      orgs: data.orgs.map((o) => ({ id: String(o.id), name: o.name, logo: o.logo, brand: o.theme?.brand ?? '#12372d', employees: o.employees, admins: o.admins })),
+      adminsOf: (orgId) => {
+        // Fetched the first time a business's admins are asked for.
+        if (!asked.current.has(orgId)) {
+          asked.current.add(orgId)
+          queueMicrotask(() => loadAdmins(orgId).catch(() => asked.current.delete(orgId)))
+        }
+        return admins[orgId] ?? []
+      },
+      switchOrg: user.role !== 'superadmin' ? undefined : (id) => {
+        setOrgChoice(id)
+        refresh().catch(() => {})
+      },
+      createOrg: user.role !== 'superadmin' ? undefined : async ({ name, adminName, adminEmail, adminPassword }) => {
+        const r = await api<{ organization: { id: number } }>('POST', '/organizations', { name, admin: { name: adminName, email: adminEmail, password: adminPassword } })
+        await refresh().catch(() => {})
+        return String(r.organization.id)
+      },
+      deleteOrg: user.role !== 'superadmin' ? undefined : async (id) => {
+        await api('DELETE', `/organizations/${id}`)
+        if (getOrgChoice() === id) setOrgChoice(null)
+        asked.current.delete(id)
+        await refresh().catch(() => {})
+      },
+      saveBranding: async (orgId, b) => {
+        const body = { name: b.restaurant, logo: b.logo, theme: b.theme }
+        if (user.role === 'superadmin') await api('PUT', `/organizations/${orgId}/branding`, body)
+        else await api('PUT', '/settings/branding', body)
+        await refresh()
+      },
+      addAdmin: user.role !== 'superadmin' ? undefined : async (orgId, i) => {
+        await api('POST', `/organizations/${orgId}/admins`, i)
+        await Promise.all([loadAdmins(orgId), refresh().catch(() => {})])
+      },
+      setAdminActive: user.role !== 'superadmin' ? undefined : async (orgId, adminId, active) => {
+        await api('PATCH', `/organizations/${orgId}/admins/${adminId}`, { active })
+        await loadAdmins(orgId)
+      },
+      removeAdmin: user.role !== 'superadmin' ? undefined : async (orgId, adminId) => {
+        await api('DELETE', `/organizations/${orgId}/admins/${adminId}`)
+        await Promise.all([loadAdmins(orgId), refresh().catch(() => {})])
+      },
+      resetAdminPassword: user.role !== 'superadmin' ? undefined : async (orgId, adminId, password) => {
+        await api('POST', `/organizations/${orgId}/admins/${adminId}/reset-password`, { password })
+      },
       settings: { ...data.settings, theme: cleanTheme(data.settings.theme), logo: data.settings.logo ?? null },
       role: user.role,
       userName: user.name,
@@ -175,7 +242,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       refresh,
       notify,
     }
-  }, [data, user, refresh, notify])
+  }, [data, user, admins, refresh, loadAdmins, notify])
 
   if (!value)
     return failed ? (

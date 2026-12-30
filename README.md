@@ -16,9 +16,21 @@ npm run build
 - In the standalone demo a role switcher in the sidebar lets you try super admin, admin and employee.
 - Every table has filters for past data: a date range (Today, Last 7 days, This month, any two dates…) or a month, search, shift and status, sorting, and paging. **View** opens an employee; names are plain text.
 
-## Connecting the backend later
+## Connecting the backend
 
-Set `VITE_USE_BACKEND=true` and `VITE_API_URL`, start the backend, and sign in (see `../backend/README.md` on the `backend` branch). The backend is still written for a single restaurant. Before connecting it needs: an organizations table with `org_id` on every table, many admins per organization, per-business name, logo, colours and machine settings, and an endpoint that lets admins save branding. Until then the connected app drops `theme` and `logo` when saving.
+`VITE_USE_BACKEND=true` in `.env` turns it on (restart `npm run dev` after changing it). Start the backend from `../backend`
+(see its README; `npm run seed-demo` fills an empty database with two businesses). Then sign in:
+
+| Email | Role | Password |
+|---|---|---|
+| super@demo.test | super admin (owner of the platform) | Demo1234 |
+| admin@demo.test | admin of Demo Restaurant | Demo1234 |
+| sara@demo.test | admin of Second Business | Demo1234 |
+| bilal@demo.test | employee of Demo Restaurant | Demo1234 |
+
+The super admin gets **Businesses** and **Admins** in the menu and a business switcher; the choice is sent to the API as
+`X-Org-Id`. Admins and employees see only their own business. In connected mode profile pictures stay in the browser
+(the backend has no field for them yet) and people cannot rename themselves.
 
 ## Screens by role
 
@@ -29,7 +41,8 @@ Set `VITE_USE_BACKEND=true` and `VITE_API_URL`, start the backend, and sign in (
 | Mark paid leave, edit or remove employees | | yes | yes |
 | Sync the machine | | yes | yes |
 | Accounts: employee logins | | yes | yes |
-| Accounts: the one admin | | | yes |
+| Name, logo and colours of a business | | yes (own) | yes (any) |
+| Admins of each business (add, reset, turn off) | | | yes |
 | Change settings (shifts, pay rules, machine address) | | read only | yes |
 
 ## Where things are

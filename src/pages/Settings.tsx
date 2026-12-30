@@ -20,6 +20,7 @@ const lateRules: { value: LateRule; title: string; text: string }[] = [
 
 interface DeviceStatus {
   configured: boolean
+  pushEnabled?: boolean
   autoSyncMinutes: number
   lastSync: { at: string; ok: boolean; fetched: number; inserted: number; error: string | null } | null
   lastSuccessAt: string | null
@@ -49,6 +50,7 @@ export function SettingsPage() {
   const [ask, setAsk] = useState<'save' | null>(null)
   const [device, setDevice] = useState<DeviceStatus | null>(null)
   const [busy, setBusy] = useState<'sync' | 'test' | null>(null)
+  const [bridgeKey, setBridgeKey] = useState('')
   const [deviceMessage, setDeviceMessage] = useState<{ ok: boolean; text: string } | null>(null)
 
   const loadDevice = useCallback(() => api<DeviceStatus>('GET', '/device/status').then(setDevice).catch(() => {}), [])
@@ -192,6 +194,15 @@ export function SettingsPage() {
           <button type="button" className="btn" disabled={busy !== null || changed || !settings.deviceIp} onClick={() => runDevice('test')}>{busy === 'test' ? 'Testing…' : 'Test connection'}</button>
           <button type="button" className="btn primary" disabled={busy !== null || changed || !settings.deviceIp} onClick={() => runDevice('sync')}>{busy === 'sync' ? 'Reading punches…' : 'Sync now'}</button>
         </div>
+        <h3>Machine on another network?</h3>
+        <p className="hint">If this server cannot reach the machine, a small bridge on your network can send the punches instead. It needs this business's key. Making a new key stops the old one working.</p>
+        <div className="actions-row">
+          <button type="button" className="btn" onClick={async () => {
+            try { setBridgeKey((await api<{ key: string }>('POST', '/device/key')).key); loadDevice() }
+            catch (e) { setDeviceMessage({ ok: false, text: e instanceof Error ? e.message : 'Could not make a key.' }) }
+          }}>{device?.pushEnabled ? 'Make a new key' : 'Make a key'}</button>
+        </div>
+        {bridgeKey && <p className="hint">Copy this now, it is shown only once: <code>{bridgeKey}</code></p>}
         {deviceMessage && <p className={deviceMessage.ok ? 'hint' : 'problem'} role="status">{deviceMessage.text}</p>}
       </section>}
       {!connected && <p className="notice">Demo mode: the machine connection appears here once the backend is connected.</p>}
