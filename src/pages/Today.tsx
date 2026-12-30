@@ -1,11 +1,12 @@
 import { UserPlus } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { ArrivalStrip } from '../components/ArrivalStrip'
 import { LeaveAction } from '../components/actions'
 import { LateTrend } from '../components/LateTrend'
-import { PageHead, Person } from '../components/ui'
+import { PageHead, Person, ViewLink } from '../components/ui'
 import { dayRecord, punchKey, shiftEnd } from '../lib/attendance'
 import { addDays, clock, duration, longDate } from '../lib/time'
+import { DateRange } from '../components/filters'
 import { useStore } from '../store'
 import type { DayRecord, Employee, Shift } from '../types'
 
@@ -13,7 +14,8 @@ type Row = { employee: Employee; day: DayRecord }
 const count = (rows: Row[], s: DayRecord['status']) => rows.filter((r) => r.day.status === s).length
 
 export function TodayPage() {
-  const { now, everyone, pending, records, settings } = useStore()
+  const { now, everyone, pending, records, settings, months } = useStore()
+  const navigate = useNavigate()
   const onDate = (date: string): Row[] =>
     everyone
       .map((employee) => ({ employee, day: dayRecord(employee, date, records, settings, now) }))
@@ -44,7 +46,10 @@ export function TodayPage() {
 
   return (
     <>
-      <PageHead title="Today" sub={`${longDate(now.date)}, as of ${clock(now.minutes)}`} />
+      <PageHead title="Today" sub={`${longDate(now.date)}, as of ${clock(now.minutes)}`}>
+        <DateRange label="Past days" from={now.date} to={now.date} today={now.date} min={`${months.at(-1)}-01`} max={now.date}
+          allLabel="Everything so far" onChange={(f, t) => navigate(`/attendance?from=${f}&to=${t}`)} />
+      </PageHead>
 
       {pending.length > 0 && (
         <Link to="/employees" className="notice">
@@ -124,7 +129,7 @@ function ShiftPanel({ shift, rows }: { shift: Shift; rows: Row[] }) {
         <ul className="people">
           {late.map(({ employee, day }) => (
             <li key={employee.id}>
-              <Person employee={employee} />
+              <Person employee={employee} /><ViewLink employee={employee} search={`?month=${now.date.slice(0, 7)}`} />
               <span className="time">{clock(day.in!)}</span>
               <span className="late-by">{duration(day.lateMinutes)} late</span>
             </li>
@@ -135,7 +140,7 @@ function ShiftPanel({ shift, rows }: { shift: Shift; rows: Row[] }) {
         <>
           <h3>{now.minutes < shiftEnd(shift) ? 'Not in yet' : 'Absent'}</h3>
           <ul className="people">
-            {missing.map((r) => <li key={r.employee.id}><Person employee={r.employee} /><LeaveAction {...r} /></li>)}
+            {missing.map((r) => <li key={r.employee.id}><Person employee={r.employee} /><ViewLink employee={r.employee} search={`?month=${now.date.slice(0, 7)}`} /><LeaveAction {...r} /></li>)}
           </ul>
         </>
       )}
@@ -143,7 +148,7 @@ function ShiftPanel({ shift, rows }: { shift: Shift; rows: Row[] }) {
         <>
           <h3>Paid leave</h3>
           <ul className="people">
-            {onLeave.map((r) => <li key={r.employee.id}><Person employee={r.employee} /><LeaveAction {...r} /></li>)}
+            {onLeave.map((r) => <li key={r.employee.id}><Person employee={r.employee} /><ViewLink employee={r.employee} search={`?month=${now.date.slice(0, 7)}`} /><LeaveAction {...r} /></li>)}
           </ul>
         </>
       )}

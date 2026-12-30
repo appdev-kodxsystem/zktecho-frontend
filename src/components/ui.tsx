@@ -1,4 +1,4 @@
-import { CalendarCheck, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, CircleX, Clock, Hourglass, Minus, Moon } from 'lucide-react'
+import { CalendarCheck, ChevronLeft, Eye, ChevronRight, CircleAlert, CircleCheck, CircleX, Clock, Hourglass, Minus, Moon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { clock, DAY, monthName } from '../lib/time'
@@ -83,14 +83,25 @@ export function ShiftName({ id }: { id: ShiftId | null | undefined }) {
   )
 }
 
-export function Person({ employee, search = '' }: { employee: Employee; search?: string }) {
+/** Name and details. Not a link: use `ViewLink` next to it to open the employee. */
+export function Person({ employee }: { employee: Employee }) {
   return (
-    <Link className="person" to={`/employees/${employee.id}${search}`}>
-      <strong>{employee.name}</strong>
+    <span className="person">
+      <strong>{employee.name || `User ID ${employee.id}`}</strong>
       <span>
         ID {employee.id}
         {employee.role && ` · ${employee.role}`}
       </span>
+    </span>
+  )
+}
+
+/** The button that opens an employee's page. `search` carries a month or range along. */
+export function ViewLink({ employee, search = '' }: { employee: Employee; search?: string }) {
+  const name = employee.name || `user ${employee.id}`
+  return (
+    <Link className="icon-btn" to={`/employees/${employee.id}${search}`} aria-label={`View ${name}`} title="View">
+      <Eye size={17} aria-hidden />
     </Link>
   )
 }

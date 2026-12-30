@@ -1,3 +1,5 @@
+import type { Theme } from './lib/theme'
+
 export type ShiftId = 'morning' | 'evening'
 
 export interface Shift {
@@ -25,14 +27,16 @@ export interface Employee {
   joined: string
   schedules: Schedule[] // oldest first
   /** Set when removed. Records up to the last working day are kept. */
-  removed?: { lastDay: string; by: Role }
+  removed?: { lastDay: string; by: StaffRole }
 }
 
-export type Role = 'admin' | 'superadmin'
+/** Managers. Both can run the day to day; only a super admin changes settings and manager accounts. */
+export type StaffRole = 'admin' | 'superadmin'
+export type Role = StaffRole | 'employee'
 
 /** An absence that is paid in full. */
 export interface Leave {
-  by: Role
+  by: StaffRole
   markedOn: string
   reason: string
 }
@@ -63,6 +67,31 @@ export interface Settings {
   lateCountDays: number
   deviceIp: string
   devicePort: string
+  /** Colours chosen for this business. */
+  theme: Theme
+  /** The business logo as a small image address (data URL), or none. */
+  logo: string | null
+}
+
+/** What makes a business look like itself: its name, logo and colours. */
+export type Branding = Pick<Settings, 'restaurant' | 'logo' | 'theme'>
+
+export interface OrgSummary {
+  id: string
+  name: string
+  logo: string | null
+  brand: string
+  employees: number
+  admins: number
+}
+
+/** A person who manages one business. */
+export interface OrgAdmin {
+  id: string
+  name: string
+  email: string
+  active: boolean
+  addedOn: string
 }
 
 export type DayStatus =

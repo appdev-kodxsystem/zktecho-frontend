@@ -9,12 +9,12 @@ import { Modal } from './Modal'
 
 /** Marks an absence as paid leave, or takes that back. Renders nothing on other days. */
 export function LeaveAction({ employee, day }: { employee: Employee; day: DayRecord }) {
-  const { records, settings, now, markLeave, cancelLeave, notify } = useStore()
+  const { records, settings, now, markLeave, cancelLeave, notify, isManager } = useStore()
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState('')
   const absent = day.status === 'absent'
   const onLeave = day.status === 'leave'
-  if (!absent && !onLeave && day.status !== 'notin') return null
+  if (!isManager || (!absent && !onLeave && day.status !== 'notin')) return null
 
   const dayPay = rupees(monthReport(employee, monthOf(day.date), records, settings, now).perDay)
   const leave = records.leaves[punchKey(employee.id, day.date)]
@@ -33,8 +33,8 @@ export function LeaveAction({ employee, day }: { employee: Employee; day: DayRec
       {open && onLeave && (
         <Modal small danger title="Cancel this paid leave?" sub={`${employee.name}, ${longDate(day.date)}`}
           action="Cancel leave" cancel="Keep leave" onClose={close}
-          onConfirm={() => {
-            cancelLeave(employee.id, day.date)
+          onConfirm={async () => {
+            await cancelLeave(employee.id, day.date)
             notify(`Paid leave cancelled for ${employee.name}.`)
           }}>
           <p>Without a check-in, the day counts as absent and one day of pay ({dayPay}) is deducted.</p>
@@ -44,8 +44,8 @@ export function LeaveAction({ employee, day }: { employee: Employee; day: DayRec
       {open && !onLeave && (
         <Modal small title="Mark as paid leave?" sub={`${employee.name}, ${longDate(day.date)}`}
           action="Mark paid leave" onClose={close}
-          onConfirm={() => {
-            markLeave(employee.id, day.date, reason.trim())
+          onConfirm={async () => {
+            await markLeave(employee.id, day.date, reason.trim())
             notify(`${employee.name} is on paid leave for ${mediumDate(day.date)}.`)
           }}>
           <p>
@@ -69,8 +69,8 @@ export function RemoveDialog({ employee, onClose }: { employee: Employee; onClos
   return (
     <Modal small danger title={`Remove ${name}?`} sub={employee.name && `Machine user ID ${employee.id}`}
       action="Remove employee" onClose={onClose}
-      onConfirm={() => {
-        removeEmployee(employee.id, lastDay)
+      onConfirm={async () => {
+        await removeEmployee(employee.id, lastDay)
         notify(`${name} was removed.`)
       }}>
       {employee.name ? (
@@ -93,8 +93,8 @@ export function RestoreDialog({ employee, onClose }: { employee: Employee; onClo
   const name = employee.name || `User ID ${employee.id}`
   return (
     <Modal small title={`Restore ${name}?`} action="Restore employee" onClose={onClose}
-      onConfirm={() => {
-        restoreEmployee(employee.id)
+      onConfirm={async () => {
+        await restoreEmployee(employee.id)
         notify(`${name} was restored.`)
       }}>
       <p>They return to the employee list with the same details. Working days missed since {mediumDate(employee.removed!.lastDay)} count as absent.</p>

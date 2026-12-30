@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom'
 import { LeaveAction, RemoveDialog, RestoreDialog } from '../components/actions'
 import { EmployeeDialog } from '../components/EmployeeDialog'
 import { PayBreakdown } from '../components/PayBreakdown'
+import { DateRange, ResultBar } from '../components/filters'
 import { CheckOut, MonthPicker, PageHead, Segmented, Status, statusText, Time } from '../components/ui'
 import { lateRuleText, monthReport, scheduleOn } from '../lib/attendance'
 import { clock, dayName, duration, mediumDate, rupees, shortDate, WEEKDAYS } from '../lib/time'
@@ -11,12 +12,15 @@ import { useMonth } from '../lib/useMonth'
 import { useStore } from '../store'
 import { NotFound } from './NotFound'
 
-export function EmployeePage() {
-  const { id } = useParams()
-  const { everyone, records, settings, now } = useStore()
+/** `id` is given for an employee's own page; managers reach it through the URL. */
+export function EmployeePage({ id: own }: { id?: string }) {
+  const params = useParams()
+  const id = own ?? params.id
+  const { everyone, records, settings, now, isManager } = useStore()
   const { month, months, setMonth } = useMonth()
   const [dialog, setDialog] = useState<'edit' | 'remove' | 'restore' | null>(null)
   const [show, setShow] = useState<'all' | 'late' | 'absent' | 'leave'>('all')
+  const [range, setRange] = useState<[string, string] | null>(null)
 
   const employee = everyone.find((e) => e.id === id)
   if (!employee) return <NotFound what="employee" />
@@ -25,16 +29,21 @@ export function EmployeePage() {
   const schedule = scheduleOn(employee, now.date)
   const shift = settings.shifts[schedule.shift]
   const past = report.days.filter((d) => !['none', 'left', 'upcoming'].includes(d.status))
-  const rows = past.filter((d) => show === 'all' || d.status === show)
+  const first = `${month}-01`
+  const last = past.length ? past[past.length - 1].date : first
+  const [from, to] = range && range[0] >= first && range[1] <= `${month}-31` ? range : [first, last]
+  const inRange = past.filter((d) => d.date >= from && d.date <= to)
+  const rows = inRange.filter((d) => show === 'all' || d.status === show)
+  const filtered = show !== 'all' || from !== first || to !== last
 
   return (
     <>
-      <Link to="/employees" className="back"><ArrowLeft size={16} aria-hidden /> Employees</Link>
+      {isManager && <Link to="/employees" className="back"><ArrowLeft size={16} aria-hidden /> Employees</Link>}
       <PageHead
         title={employee.name}
         sub={<>ID {employee.id}{employee.role && ` · ${employee.role}`} · {shift.name} shift, {clock(shift.start)} – {clock(shift.end)} · {schedule.weeklyOff === null ? 'No weekly day off' : `${WEEKDAYS[schedule.weeklyOff]} off`}</>}
       >
-        {employee.removed ? (
+        {!isManager ? null : employee.removed ? (
           <button type="button" className="btn" onClick={() => setDialog('restore')}><RotateCcw size={16} aria-hidden /> Restore</button>
         ) : (
           <>
@@ -69,6 +78,10 @@ export function EmployeePage() {
             <Segmented label="Show days" value={show} onChange={setShow}
               options={[{ value: 'all', label: 'All' }, { value: 'late', label: 'Late' }, { value: 'absent', label: 'Absent' }, { value: 'leave', label: 'Leave' }]} />
           </div>
+          <div className="filters inner">
+            <DateRange label="Days" from={from} to={to} today={last} min={first} max={last} allLabel="Whole month" onChange={(f, t) => setRange([f, t])} />
+          </div>
+          <ResultBar shown={rows.length} total={past.length} noun="days" quiet filtered={filtered} onClear={() => { setShow('all'); setRange(null) }} />
           {rows.length === 0 ? <p className="empty">No {show === 'all' ? '' : show} days in this month.</p> : (
             <div className="scroll">
               <table>

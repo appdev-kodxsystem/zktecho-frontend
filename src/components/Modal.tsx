@@ -1,5 +1,5 @@
 import { X } from 'lucide-react'
-import { useEffect, useId, useRef, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 
 interface Props {
   title: string
@@ -9,12 +9,13 @@ interface Props {
   danger?: boolean
   cancel?: string
   small?: boolean
-  onConfirm: () => void
+  /** May be async. If it throws, the message is shown and the dialog stays open. */
+  onConfirm: () => void | Promise<void>
   onClose: () => void
   children: ReactNode
 }
 
-/** Every form and confirmation opens in this. Confirming runs the action, then closes. */
+/** Every form and confirmation opens in this. Confirming runs the action, then closes. A failure stays on screen. */
 export function Modal({ title, sub, action, danger, cancel = 'Cancel', small, onConfirm, onClose, children }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
@@ -23,9 +24,21 @@ export function Modal({ title, sub, action, danger, cancel = 'Cancel', small, on
     ref.current?.showModal()
   }, [])
 
-  function submit(e: FormEvent) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function submit(e: FormEvent) {
     e.preventDefault()
-    onConfirm()
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      await onConfirm()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Something went wrong. Try again.')
+      setBusy(false)
+      return
+    }
     onClose()
   }
 
@@ -48,9 +61,10 @@ export function Modal({ title, sub, action, danger, cancel = 'Cancel', small, on
           <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}><X size={20} /></button>
         </div>
         {children}
+        {error && <p className="problem dialog-error" role="alert">{error}</p>}
         <div className="dialog-foot">
           <button type="button" className="btn" autoFocus={danger} onClick={onClose}>{cancel}</button>
-          <button className={`btn ${danger ? 'danger' : 'primary'}`}>{action}</button>
+          <button className={`btn ${danger ? 'danger' : 'primary'}`} disabled={busy}>{busy ? 'Please wait…' : action}</button>
         </div>
       </form>
     </dialog>

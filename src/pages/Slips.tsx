@@ -2,7 +2,7 @@ import { ArrowLeft, Printer } from 'lucide-react'
 import { useEffect } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { PayBreakdown } from '../components/PayBreakdown'
-import { statusText } from '../components/ui'
+import { MonthPicker, statusText } from '../components/ui'
 import { lateRuleText, monthReport } from '../lib/attendance'
 import { clock, DAY, dayName, duration, mediumDate, monthName, rupees, shortDate } from '../lib/time'
 import { useMonth } from '../lib/useMonth'
@@ -12,8 +12,8 @@ import { NotFound } from './NotFound'
 
 /** Print view: one A4 page per employee. "Save as PDF" is in the browser's print window. */
 export function SlipsPage() {
-  const { everyone, records, settings, now } = useStore()
-  const { month } = useMonth()
+  const { everyone, records, settings, now, isManager } = useStore()
+  const { month, months, setMonth } = useMonth()
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const id = params.get('id')
@@ -36,7 +36,8 @@ export function SlipsPage() {
   return (
     <div className="slips">
       <div className="slip-bar">
-        <button type="button" className="btn" onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/payroll'))}><ArrowLeft size={16} aria-hidden /> Back</button>
+        <button type="button" className="btn" onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate(isManager ? '/payroll' : '/me'))}><ArrowLeft size={16} aria-hidden /> Back</button>
+        <MonthPicker month={month} months={months} onChange={setMonth} />
         <p>{reports.length === 1 ? '1 page' : `${reports.length} pages`}. To save a PDF, choose “Save as PDF” in the print window.</p>
         <button type="button" className="btn primary" onClick={() => window.print()}><Printer size={16} aria-hidden /> Print or save PDF</button>
       </div>
@@ -58,7 +59,7 @@ function Slip({ report: r }: { report: MonthReport }) {
   return (
     <article className="slip">
       <header>
-        <div><h1>{settings.restaurant}</h1><p>Attendance and salary, {monthName(r.month)}</p></div>
+        <div className="slip-brand">{settings.logo && <img src={settings.logo} alt="" />}<div><h1>{settings.restaurant}</h1><p>Attendance and salary, {monthName(r.month)}</p></div></div>
         <div><h2>{e.name}</h2><p>ID {e.id}{e.role && ` · ${e.role}`}</p>
           <p>{shifts.map((s) => `${settings.shifts[s].name}, ${clock(settings.shifts[s].start)} – ${clock(settings.shifts[s].end)}`).join(' / ')}</p></div>
       </header>

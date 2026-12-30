@@ -1,14 +1,16 @@
-import { useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { api } from '../api'
+import { BrandingEditor } from '../components/Branding'
 import { Modal } from '../components/Modal'
 import { Select } from '../components/Select'
 import { TimePicker } from '../components/TimePicker'
 import { PageHead } from '../components/ui'
 import { shiftLength } from '../lib/attendance'
 import { endAllowed, endProblem, startAllowed, startProblem, withStart } from '../lib/shiftRules'
+import { applyTheme, themeOk } from '../lib/theme'
 import { duration } from '../lib/time'
-import { defaultSettings } from '../data/mock'
 import { useStore } from '../store'
-import type { LateRule, Settings, Shift } from '../types'
+import type { Branding, LateRule, Settings, Shift } from '../types'
 
 const lateRules: { value: LateRule; title: string; text: string }[] = [
   { value: 'minute', title: 'By the minute', text: 'Deduct pay for the minutes late, counted from the shift start.' },
@@ -16,10 +18,61 @@ const lateRules: { value: LateRule; title: string; text: string }[] = [
   { value: 'count', title: 'After several late days', text: 'Deduct half a day or a full day of pay each time the count is reached.' },
 ]
 
+interface DeviceStatus {
+  configured: boolean
+  autoSyncMinutes: number
+  lastSync: { at: string; ok: boolean; fetched: number; inserted: number; error: string | null } | null
+  lastSuccessAt: string | null
+}
+
+const ago = (iso: string) => {
+  const mins = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000))
+  if (mins < 1) return 'just now'
+  if (mins < 60) return `${mins} min ago`
+  const h = Math.round(mins / 60)
+  return h < 24 ? `${h} h ago` : `${Math.round(h / 24)} days ago`
+}
+
 export function SettingsPage() {
-  const { settings, saveSettings, resetDemo, notify } = useStore()
+  const { settings, saveSettings, refresh, notify, role, connected, org, saveBranding } = useStore()
+  const canEdit = role === 'superadmin' || (!connected && role === 'admin')
+  const canBrand = role === 'superadmin' || role === 'admin'
+  const own: Branding = { restaurant: settings.restaurant, logo: settings.logo, theme: settings.theme }
+  const [look, setLook] = useState<Branding>(own)
+  const lookChanged = JSON.stringify(look) !== JSON.stringify(own)
+  // Colours show as you pick them. Leaving the page, or undoing, brings back the saved ones.
+  useEffect(() => {
+    applyTheme(themeOk(look.theme) ? look.theme : settings.theme)
+    return () => applyTheme(settings.theme)
+  }, [look.theme, settings.theme])
   const [form, setForm] = useState(settings)
-  const [ask, setAsk] = useState<'save' | 'reset' | null>(null)
+  const [ask, setAsk] = useState<'save' | null>(null)
+  const [device, setDevice] = useState<DeviceStatus | null>(null)
+  const [busy, setBusy] = useState<'sync' | 'test' | null>(null)
+  const [deviceMessage, setDeviceMessage] = useState<{ ok: boolean; text: string } | null>(null)
+
+  const loadDevice = useCallback(() => api<DeviceStatus>('GET', '/device/status').then(setDevice).catch(() => {}), [])
+  useEffect(() => { if (connected) loadDevice() }, [loadDevice, connected])
+
+  async function runDevice(kind: 'sync' | 'test') {
+    setBusy(kind)
+    setDeviceMessage(null)
+    try {
+      if (kind === 'test') {
+        const r = await api<{ users: number | null; logs: number | null }>('POST', '/device/test')
+        setDeviceMessage({ ok: true, text: `Connected.${r.users !== null ? ` ${r.users} people and ${r.logs} scans on the machine.` : ''}` })
+      } else {
+        const r = await api<{ fetched: number; inserted: number; newPeople: number }>('POST', '/device/sync')
+        await refresh()
+        setDeviceMessage({ ok: true, text: `Read ${r.fetched} scans, ${r.inserted} new${r.newPeople ? `, ${r.newPeople} new ${r.newPeople === 1 ? 'person' : 'people'} to add details for` : ''}.` })
+      }
+    } catch (e) {
+      setDeviceMessage({ ok: false, text: e instanceof Error ? e.message : 'Something went wrong.' })
+    } finally {
+      setBusy(null)
+      loadDevice()
+    }
+  }
   const changed = JSON.stringify(form) !== JSON.stringify(settings)
 
   const set = (change: Partial<Settings>) => setForm((f) => ({ ...f, ...change }))
@@ -39,15 +92,30 @@ export function SettingsPage() {
     <>
     <form onSubmit={submit} className="settings">
       <PageHead title="Settings" sub="Changes apply to every month shown, including past ones." />
-
-      <section className="card">
-        <h2>Restaurant</h2>
-        <div className="fields">
-          <label className="field wide">Name printed on salary slips
-            <input required pattern=".*\S.*" title="Enter a name" maxLength={80} value={form.restaurant} onChange={(e) => set({ restaurant: e.target.value })} />
-          </label>
-        </div>
-      </section>
+      {canBrand && (
+        <section className="card">
+          <h2>Name, logo and colours</h2>
+          <p className="hint">Shown on the sidebar, the sign-in page and printed slips. Only {org.name}'s people see them.</p>
+          <BrandingEditor value={look} onChange={setLook} />
+          <div className="save-bar">
+            <button type="button" className="btn primary" disabled={!lookChanged || !themeOk(look.theme) || !look.restaurant.trim()}
+              onClick={async () => {
+                try {
+                  const next = { ...look, restaurant: look.restaurant.trim() }
+                  if (saveBranding) await saveBranding(org.id, next)
+                  else await saveSettings({ ...settings, ...next })
+                  setLook(next)
+                  notify('The look was saved.')
+                } catch (e) {
+                  notify(e instanceof Error ? e.message : 'Could not save.')
+                }
+              }}>Save look</button>
+            {lookChanged && <button type="button" className="btn" onClick={() => setLook(own)}>Undo changes</button>}
+          </div>
+        </section>
+      )}
+      {!canEdit && <p className="notice gone">Only a super admin can change the settings below.{connected ? ' You can still sync the machine.' : ''}</p>}
+      <fieldset className="plain" disabled={!canEdit}>
 
       <section className="card">
         <h2>Shifts</h2>
@@ -97,41 +165,55 @@ export function SettingsPage() {
         </div>
       </section>
 
-      <section className="card">
-        <div className="card-head"><h2>ZKTeco machine</h2><span className="status s-off">Not connected</span></div>
+      {connected && <section className="card">
+        <div className="card-head">
+          <h2>ZKTeco machine</h2>
+          {device && (
+            <span className={`status ${!device.configured ? 's-off' : device.lastSync && !device.lastSync.ok ? 's-absent' : device.lastSuccessAt ? 's-ontime' : 's-off'}`}>
+              {!device.configured ? 'Not set up' : device.lastSync && !device.lastSync.ok ? 'Last sync failed' : device.lastSuccessAt ? `Synced ${ago(device.lastSuccessAt)}` : 'Not synced yet'}
+            </span>
+          )}
+        </div>
         <div className="fields">
-          <label className="field">IP address<input required value={form.deviceIp} onChange={(e) => set({ deviceIp: e.target.value })} inputMode="decimal" /></label>
+          <label className="field">IP address<input value={form.deviceIp} onChange={(e) => set({ deviceIp: e.target.value })} inputMode="decimal" placeholder="192.168.1.201" maxLength={253} /></label>
           <label className="field">Port<input required pattern="\d+" title="Numbers only" value={form.devicePort} onChange={(e) => set({ devicePort: e.target.value })} inputMode="numeric" /></label>
         </div>
-        <p className="hint">The connection will work once the backend is built.</p>
-      </section>
+      </section>}
+      </fieldset>
 
-      <div className="save-bar">
-        <button className="btn primary" disabled={!changed || badShift}>Save settings</button>
-        {badShift && <span className="problem" role="status">Fix the shift times to save.</span>}
-        {changed && <button type="button" className="btn" onClick={() => setForm(settings)}>Undo changes</button>}
-        <button type="button" className="link" onClick={() => setAsk('reset')}>Reset demo data</button>
-      </div>
+      {connected && <section className="card">
+        <h2>Sync with the machine</h2>
+        <p className="hint">
+          {device && device.autoSyncMinutes > 0 ? `New punches are read automatically every ${device.autoSyncMinutes} minutes. ` : 'Automatic reading is off on the server. '}
+          Save the address above first if you changed it.
+        </p>
+        {device?.lastSync && !device.lastSync.ok && <p className="problem" role="status">Last attempt failed: {device.lastSync.error}</p>}
+        <div className="actions-row">
+          <button type="button" className="btn" disabled={busy !== null || changed || !settings.deviceIp} onClick={() => runDevice('test')}>{busy === 'test' ? 'Testing…' : 'Test connection'}</button>
+          <button type="button" className="btn primary" disabled={busy !== null || changed || !settings.deviceIp} onClick={() => runDevice('sync')}>{busy === 'sync' ? 'Reading punches…' : 'Sync now'}</button>
+        </div>
+        {deviceMessage && <p className={deviceMessage.ok ? 'hint' : 'problem'} role="status">{deviceMessage.text}</p>}
+      </section>}
+      {!connected && <p className="notice">Demo mode: the machine connection appears here once the backend is connected.</p>}
+
+      {canEdit && (
+        <div className="save-bar">
+          <button className="btn primary" disabled={!changed || badShift}>Save settings</button>
+          {badShift && <span className="problem" role="status">Fix the shift times to save.</span>}
+          {changed && <button type="button" className="btn" onClick={() => setForm(settings)}>Undo changes</button>}
+        </div>
+      )}
     </form>
     {ask === 'save' && (
       <Modal small title="Save these settings?" action="Save settings" onClose={() => setAsk(null)}
-        onConfirm={() => {
-          const next = { ...form, restaurant: form.restaurant.trim() }
-          saveSettings(next)
+        onConfirm={async () => {
+          const next = form
+          await saveSettings(next)
           setForm(next)
           notify('Settings were saved.')
+          if (connected) loadDevice()
         }}>
         <p>Changes to shifts, grace period or deductions recalculate late days and pay in every month, including past ones.</p>
-      </Modal>
-    )}
-    {ask === 'reset' && (
-      <Modal small danger title="Reset demo data?" action="Reset everything" onClose={() => setAsk(null)}
-        onConfirm={() => {
-          resetDemo()
-          setForm(defaultSettings)
-          notify('Demo data was reset.')
-        }}>
-        <p>All your edits, added and removed employees, paid leaves and settings go back to the start. This cannot be undone.</p>
       </Modal>
     )}
     </>

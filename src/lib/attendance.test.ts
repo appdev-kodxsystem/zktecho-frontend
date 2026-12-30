@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { defaultSettings } from '../data/mock'
 import type { Employee, Leave, Punch, Settings } from '../types'
 import { dayRecord, monthReport, punchKey } from './attendance'
 
+const defaultSettings: Settings = {
+  restaurant: 'Test',
+  shifts: {
+    morning: { id: 'morning', name: 'Morning', start: 9 * 60, end: 17 * 60 },
+    evening: { id: 'evening', name: 'Evening', start: 17 * 60, end: 1 * 60 },
+  },
+  graceMinutes: 15, dayBasis: 'calendar', lateRule: 'minute', lateFixedAmount: 200, lateCount: 3, lateCountDays: 0.5,
+  deviceIp: '', devicePort: '4370',
+  theme: { brand: '#12372d', accent: '#126b52', morning: '#1b8a6b', evening: '#6a4ce2' },
+  logo: null,
+}
 const now = { date: '2026-05-20', minutes: 720 }
 const emp: Employee = {
   id: '1', name: 'A', role: '', salary: 30000, joined: '2026-01-01',

@@ -26,12 +26,12 @@ export function EmployeeDialog({ employee, onClose }: { employee: Employee; onCl
   const weeklyOff = off === '' ? null : Number(off)
   const moved = !!current && (shift !== latest?.shift || weeklyOff !== latest?.weeklyOff)
 
-  function save() {
+  async function save() {
     if (!shift) return
     let schedules = employee.schedules
     if (isNew) schedules = [{ from: joined, shift, weeklyOff }]
     else if (moved) schedules = [...schedules.filter((s) => s.from < from), { from, shift, weeklyOff }]
-    saveEmployee({ ...employee, name: name.trim(), role: role.trim(), salary: Number(salary), joined, schedules })
+    await saveEmployee({ ...employee, name: name.trim(), role: role.trim(), salary: Number(salary), joined, schedules })
     notify(isNew ? `${name.trim()} was added.` : `Changes to ${name.trim()} were saved.`)
   }
 

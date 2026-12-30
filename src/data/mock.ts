@@ -3,6 +3,7 @@
  * Replace what this file exports with API calls; nothing else knows it is fake.
  */
 import { addDays, addMonths, monthOf, toISO, weekday } from '../lib/time'
+import { defaultTheme } from '../lib/theme'
 import type { Employee, Now, Punch, Settings, ShiftId } from '../types'
 
 /** Today's real date, held at 6:40 PM so both shifts always have arrivals to show. */
@@ -27,6 +28,8 @@ export const defaultSettings: Settings = {
   lateCountDays: 0.5,
   deviceIp: '192.168.1.201',
   devicePort: '4370',
+  theme: defaultTheme,
+  logo: null,
 }
 
 /** name, role, shift, salary, weekly off, how often late (0 to 1) */
