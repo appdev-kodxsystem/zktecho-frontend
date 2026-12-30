@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // @vitest-environment-options {"url": "http://localhost:5173"}
-/** The standalone app (no backend): businesses, branding, filters and the View button. */
+/** The standalone app (no backend): the owner's pages, branding, filters and the View button. */
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
@@ -60,22 +60,16 @@ describe('standalone app', () => {
     expect((await screen.findAllByRole('columnheader', { name: 'Date' })).length).toBe(1)
   })
 
-  it('super admin creates a business with an admin and it shows up', async () => {
-    const user = userEvent.setup()
-    open('/organizations')
-    await user.click(await screen.findByRole('button', { name: /Add business/ }))
-    const d = within(await dialog())
-    await user.type(d.getByLabelText('Business name'), 'Blue Cafe')
-    await user.type(d.getByLabelText('Name'), 'Ali Raza')
-    await user.type(d.getByLabelText(/Email/), 'ali@bluecafe.test')
-    await user.click(d.getByRole('button', { name: 'Create business' }))
-    expect((await screen.findByRole('heading', { level: 1, name: 'Blue Cafe' }))).toBeTruthy()
-    expect(await screen.findByText('ali@bluecafe.test')).toBeTruthy()
+  it('the owner has an Admins page and there is no list of businesses', async () => {
+    open('/employees')
+    const nav = within(await screen.findByRole('navigation', { name: 'Main' }))
+    expect(nav.getByText('Admins')).toBeTruthy()
+    expect(nav.queryByText('Businesses')).toBeNull()
   })
 })
 
 describe('admins and View placement', () => {
-  it('super admin adds another admin from the Admins page', async () => {
+  it('the owner adds an admin from the Admins page', async () => {
     const user = userEvent.setup()
     open('/admins')
     await user.click(await screen.findByRole('button', { name: /Add admin/ }))

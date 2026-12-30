@@ -10,7 +10,7 @@ import { SettingsPage } from './pages/Settings'
 import { SlipsPage } from './pages/Slips'
 import { TodayPage } from './pages/Today'
 import { ProfilePage } from './pages/Profile'
-import { AdminsPage, OrganizationPage, OrganizationsPage } from './pages/Organizations'
+import { AdminsPage } from './pages/Admins'
 import { UsersPage } from './pages/Users'
 import { useEffect } from 'react'
 import { applyTheme } from './lib/theme'
@@ -22,10 +22,10 @@ function Managers({ children }: { children: ReactNode }) {
   return isManager ? children : <Navigate to="/me" replace />
 }
 
-/** Only the super admin looks after several businesses. */
-function SuperOnly({ children }: { children: ReactNode }) {
-  const { role, multiOrg } = useStore()
-  return role === 'superadmin' && multiOrg ? children : <Navigate to="/" replace />
+/** Only the owner of the business gets in. */
+function OwnerOnly({ children }: { children: ReactNode }) {
+  const { role } = useStore()
+  return role === 'superadmin' ? children : <Navigate to="/" replace />
 }
 
 function OwnPage() {
@@ -57,9 +57,7 @@ export function App() {
         <Route path="employees" element={<Managers><EmployeesPage /></Managers>} />
         <Route path="employees/:id" element={<Managers><EmployeePage /></Managers>} />
         <Route path="payroll" element={<Managers><PayrollPage /></Managers>} />
-        <Route path="admins" element={<SuperOnly><AdminsPage /></SuperOnly>} />
-        <Route path="organizations" element={<SuperOnly><OrganizationsPage /></SuperOnly>} />
-        <Route path="organizations/:id" element={<SuperOnly><OrganizationPage /></SuperOnly>} />
+        <Route path="admins" element={<OwnerOnly><AdminsPage /></OwnerOnly>} />
         <Route path="accounts" element={<Managers><UsersPage /></Managers>} />
         <Route path="settings" element={<Managers><SettingsPage /></Managers>} />
         <Route path="*" element={<NotFound />} />

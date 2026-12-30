@@ -4,7 +4,7 @@ import { api, ApiError, getOrgChoice, setOrgChoice } from './api'
 import { useAuth } from './auth'
 import { needsSetup, punchKey, type PunchIndex, type Records } from './lib/attendance'
 import { cleanTheme } from './lib/theme'
-import type { Branding, Employee, Leave, Now, OrgAdmin, OrgSummary, Punch, Role, Settings } from './types'
+import type { Branding, Employee, Leave, Now, OrgAdmin, Punch, Role, Settings } from './types'
 
 interface Loaded {
   now: Now
@@ -14,7 +14,7 @@ interface Loaded {
   punches: PunchIndex
   leaves: Record<string, Leave>
   org: Payload['org']
-  orgs: NonNullable<Payload['orgs']>
+  businesses: { id: number; name: string }[]
 }
 
 export interface Store extends StoreExtras {
@@ -35,7 +35,7 @@ export interface Store extends StoreExtras {
   userName: string
   /** The signed-in employee's own record. Managers have none. */
   ownEmployeeId: string | null
-  /** Admins and super admins. */
+  /** Admins and owners. */
   isManager: boolean
   /** Every change below is saved on the server. Each throws a readable error if it fails. */
   saveEmployee: (e: Employee) => Promise<void>
@@ -59,25 +59,25 @@ export interface StoreExtras {
   setDemoRole?: (r: Role) => void
   /** Demo only: put the sample data back. */
   resetDemo?: () => void
-  /** True when the super admin looks after several businesses. */
-  multiOrg: boolean
-  /** The business being looked at. */
+  /** The business. */
   org: { id: string; name: string }
-  /** Every business. A super admin sees all of them; anyone else just their own. */
-  orgs: OrgSummary[]
-  adminsOf: (orgId: string) => OrgAdmin[]
-  /** Super admin only. These throw a readable message if they fail. */
-  switchOrg?: (orgId: string) => void
-  createOrg?: (input: { name: string; adminName: string; adminEmail: string; adminPassword: string }) => Promise<string>
-  deleteOrg?: (orgId: string) => Promise<void>
-  saveBranding?: (orgId: string, b: Branding) => Promise<void>
-  addAdmin?: (orgId: string, input: { name: string; email: string; password: string }) => Promise<void>
-  setAdminActive?: (orgId: string, adminId: string, active: boolean) => Promise<void>
-  removeAdmin?: (orgId: string, adminId: string) => Promise<void>
-  resetAdminPassword?: (orgId: string, adminId: string, password: string) => Promise<void>
+  /** An owner's businesses, for the switcher. Only owners get these. */
+  businesses?: { id: string; name: string }[]
+  switchBusiness?: (id: string) => void
+  addBusiness?: (name: string) => Promise<void>
+  /** The business's admins. Only the owner gets any. */
+  admins: OrgAdmin[]
+  /** Owner only. These throw a readable message if they fail. */
+  deleteBusiness?: () => Promise<void>
+  /** Owner and admins: the business's name, logo and colours. */
+  saveBranding?: (b: Branding) => Promise<void>
+  addAdmin?: (input: { name: string; email: string; password: string }) => Promise<void>
+  setAdminActive?: (adminId: string, active: boolean) => Promise<void>
+  removeAdmin?: (adminId: string) => Promise<void>
+  resetAdminPassword?: (adminId: string, password: string) => Promise<void>
 }
 
-export const roleText: Record<Role, string> = { admin: 'Admin', superadmin: 'Super admin', employee: 'Employee' }
+export const roleText: Record<Role, string> = { admin: 'Admin', superadmin: 'Owner', employee: 'Employee' }
 
 export const Context = createContext<Store | null>(null)
 /** New punches arrive from the machine all day, so the screens re-read this often. */
@@ -91,7 +91,7 @@ interface Payload {
   punches: Punch[]
   leaves: (Leave & { employeeId: string; date: string })[]
   org: { id: number; name: string } | null
-  orgs?: { id: number; name: string; logo: string | null; theme: { brand?: string } | null; employees: number; admins: number }[]
+  businesses?: { id: number; name: string }[]
 }
 
 interface AdminDto { id: number; name: string; email: string; active: boolean; createdAt: string }
@@ -106,7 +106,7 @@ function shape(p: Payload): Loaded {
     punches: new Map(p.punches.map((x) => [punchKey(x.userId, x.date), x])),
     leaves: Object.fromEntries(p.leaves.map((l) => [punchKey(l.employeeId, l.date), { by: l.by, markedOn: l.markedOn, reason: l.reason }])),
     org: p.org,
-    orgs: p.orgs ?? [],
+    businesses: p.businesses ?? [],
   }
 }
 
@@ -116,8 +116,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [failed, setFailed] = useState('')
   const [toast, setToast] = useState<{ id: number; message: string } | null>(null)
   const latest = useRef(0)
-  const [admins, setAdmins] = useState<Record<string, OrgAdmin[]>>({})
-  const asked = useRef(new Set<string>())
+  const [admins, setAdmins] = useState<OrgAdmin[]>([])
 
   const refresh = useCallback(async () => {
     const ticket = ++latest.current
@@ -125,7 +124,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     try {
       payload = await api<Payload>('GET', '/data')
     } catch (e) {
-      // The business that was open was deleted: fall back to the first one.
+      // The business that was open is gone: fall back to the one they land in.
       if (!(e instanceof ApiError && e.status === 404 && getOrgChoice())) throw e
       setOrgChoice(null)
       payload = await api<Payload>('GET', '/data')
@@ -155,10 +154,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer)
   }, [toast])
 
-  const loadAdmins = useCallback(async (orgId: string) => {
-    const r = await api<{ admins: AdminDto[] }>('GET', `/organizations/${orgId}/admins`)
-    setAdmins((a) => ({ ...a, [orgId]: r.admins.map(toAdmin) }))
-  }, [])
+  const isOwner = user.role === 'superadmin'
+  const loadAdmins = useCallback(async () => {
+    if (!isOwner) return
+    const r = await api<{ admins: AdminDto[] }>('GET', '/business/admins')
+    setAdmins(r.admins.map(toAdmin))
+  }, [isOwner])
+  const openId = data?.org?.id
+  useEffect(() => {
+    loadAdmins().catch(() => {})
+  }, [loadAdmins, openId])
 
   const notify = useCallback((message: string) => setToast({ id: Date.now(), message }), [])
 
@@ -179,52 +184,43 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       removed: data.all.filter((e) => e.removed),
       pending: data.all.filter((e) => needsSetup(e) && !e.removed),
       connected: true,
-      multiOrg: user.role === 'superadmin',
-      org: { id: String(data.org?.id ?? 0), name: data.org?.name ?? 'No business yet' },
-      orgs: data.orgs.map((o) => ({ id: String(o.id), name: o.name, logo: o.logo, brand: o.theme?.brand ?? '#12372d', employees: o.employees, admins: o.admins })),
-      adminsOf: (orgId) => {
-        // Fetched the first time a business's admins are asked for.
-        if (!asked.current.has(orgId)) {
-          asked.current.add(orgId)
-          queueMicrotask(() => loadAdmins(orgId).catch(() => asked.current.delete(orgId)))
-        }
-        return admins[orgId] ?? []
-      },
-      switchOrg: user.role !== 'superadmin' ? undefined : (id) => {
+      org: { id: String(data.org?.id ?? 0), name: data.org?.name ?? '' },
+      admins,
+      businesses: !isOwner ? undefined : data.businesses.map((b) => ({ id: String(b.id), name: b.name })),
+      switchBusiness: !isOwner ? undefined : (id) => {
         setOrgChoice(id)
         refresh().catch(() => {})
       },
-      createOrg: user.role !== 'superadmin' ? undefined : async ({ name, adminName, adminEmail, adminPassword }) => {
-        const r = await api<{ organization: { id: number } }>('POST', '/organizations', { name, admin: { name: adminName, email: adminEmail, password: adminPassword } })
-        await refresh().catch(() => {})
-        return String(r.organization.id)
-      },
-      deleteOrg: user.role !== 'superadmin' ? undefined : async (id) => {
-        await api('DELETE', `/organizations/${id}`)
-        if (getOrgChoice() === id) setOrgChoice(null)
-        asked.current.delete(id)
-        await refresh().catch(() => {})
-      },
-      saveBranding: async (orgId, b) => {
-        const body = { name: b.restaurant, logo: b.logo, theme: b.theme }
-        if (user.role === 'superadmin') await api('PUT', `/organizations/${orgId}/branding`, body)
-        else await api('PUT', '/settings/branding', body)
+      addBusiness: !isOwner ? undefined : async (name) => {
+        const r = await api<{ business: { id: number } }>('POST', '/business', { name })
+        setOrgChoice(String(r.business.id))
         await refresh()
       },
-      addAdmin: user.role !== 'superadmin' ? undefined : async (orgId, i) => {
-        await api('POST', `/organizations/${orgId}/admins`, i)
-        await Promise.all([loadAdmins(orgId), refresh().catch(() => {})])
+      deleteBusiness: !isOwner ? undefined : async () => {
+        await api('DELETE', '/business')
+        setOrgChoice(null)
+        // With another business left, go to it; with none, the account went too.
+        if (data.businesses.length > 1) await refresh()
+        else await signOut()
       },
-      setAdminActive: user.role !== 'superadmin' ? undefined : async (orgId, adminId, active) => {
-        await api('PATCH', `/organizations/${orgId}/admins/${adminId}`, { active })
-        await loadAdmins(orgId)
+      saveBranding: async (b) => {
+        await api('PUT', '/settings/branding', { name: b.restaurant, logo: b.logo, theme: b.theme })
+        await refresh()
       },
-      removeAdmin: user.role !== 'superadmin' ? undefined : async (orgId, adminId) => {
-        await api('DELETE', `/organizations/${orgId}/admins/${adminId}`)
-        await Promise.all([loadAdmins(orgId), refresh().catch(() => {})])
+      addAdmin: !isOwner ? undefined : async (i) => {
+        await api('POST', '/business/admins', i)
+        await loadAdmins()
       },
-      resetAdminPassword: user.role !== 'superadmin' ? undefined : async (orgId, adminId, password) => {
-        await api('POST', `/organizations/${orgId}/admins/${adminId}/reset-password`, { password })
+      setAdminActive: !isOwner ? undefined : async (adminId, active) => {
+        await api('PATCH', `/business/admins/${adminId}`, { active })
+        await loadAdmins()
+      },
+      removeAdmin: !isOwner ? undefined : async (adminId) => {
+        await api('DELETE', `/business/admins/${adminId}`)
+        await loadAdmins()
+      },
+      resetAdminPassword: !isOwner ? undefined : async (adminId, password) => {
+        await api('POST', `/business/admins/${adminId}/reset-password`, { password })
       },
       settings: { ...data.settings, theme: cleanTheme(data.settings.theme), logo: data.settings.logo ?? null },
       role: user.role,
@@ -242,7 +238,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       refresh,
       notify,
     }
-  }, [data, user, admins, refresh, loadAdmins, notify])
+  }, [data, user, isOwner, admins, refresh, loadAdmins, signOut, notify])
 
   if (!value)
     return failed ? (

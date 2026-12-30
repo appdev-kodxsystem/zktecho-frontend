@@ -126,7 +126,7 @@ function AddAccount({ canAddAdmin, taken, choices, onClose, onDone }: {
   canAddAdmin: boolean; taken: Set<string | null>; choices: { id: string; name: string }[]; onClose: () => void; onDone: (m: string) => void
 }) {
   const free = choices.filter((e) => !taken.has(e.id))
-  const [name, setName] = useState('')
+  const [name, setName] = useState(free[0]?.name ?? '')
   const [email, setEmail] = useState('')
   const [kind, setKind] = useState<Role>('employee')
   const [employeeId, setEmployeeId] = useState(free[0]?.id ?? '')

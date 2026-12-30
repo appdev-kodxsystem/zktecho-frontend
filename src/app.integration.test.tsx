@@ -51,51 +51,64 @@ describe.skipIf(!API)('app against the real backend', { timeout: 30000 }, () => 
     expect((await screen.findByRole('alert')).textContent).toContain('Incorrect email or password.')
   })
 
-  it('super admin: sees Businesses and Admins, and the open business\'s numbers', async () => {
+  it('owner: sees Admins but no list of businesses, and only their own business', async () => {
     await signIn('super@demo.test')
     await screen.findByText('Late today', {}, { timeout: 8000 })
-    for (const label of ['Today', 'Attendance', 'Employees', 'Payroll', 'Businesses', 'Admins', 'Settings', 'My account'])
+    for (const label of ['Today', 'Attendance', 'Employees', 'Payroll', 'Admins', 'Settings', 'My account'])
       expect(nav().getByText(label)).toBeTruthy()
+    expect(nav().queryByText('Businesses')).toBeNull()
+    expect(screen.queryByText('Second Business')).toBeNull()
   })
 
-  it('super admin: lists both businesses and their admins, and opens another business', async () => {
+  it('owner: adds an admin to their business', async () => {
     const user = await signIn('super@demo.test')
     await screen.findByText('Late today', {}, { timeout: 8000 })
-    await user.click(nav().getByText('Businesses'))
-    expect((await screen.findAllByText('Demo Restaurant')).length).toBeGreaterThan(0)
-    expect((await screen.findAllByText('Second Business')).length).toBeGreaterThan(0)
-    const row = (await screen.findAllByText('Second Business')).map((e) => e.closest('tr')).find(Boolean)!
-    await user.click(within(row as HTMLElement).getByRole('link', { name: 'Manage' }))
-    expect(await screen.findByText('Sara Khan', {}, { timeout: 8000 })).toBeTruthy()
-    expect(screen.getByText('sara@demo.test')).toBeTruthy()
-  })
-
-  it('super admin: adds a business with its first admin, and the admin can sign in', async () => {
-    const user = await signIn('super@demo.test')
-    await screen.findByText('Late today', {}, { timeout: 8000 })
-    const tag = Date.now().toString(36) // each run adds a new business
-    await user.click(nav().getByText('Businesses'))
-    await user.click(await screen.findByRole('button', { name: /Add business/ }))
-    const d = within(await findDialog())
-    await user.type(d.getByLabelText('Business name'), `Blue Cafe ${tag}`)
-    await user.type(d.getByLabelText('Name'), 'Ali Raza')
-    await user.type(d.getByLabelText(/Email/), `ali-${tag}@bluecafe.test`)
-    await user.click(d.getByRole('button', { name: 'Create business' }))
-    expect(await screen.findByRole('heading', { level: 1, name: `Blue Cafe ${tag}` }, { timeout: 8000 })).toBeTruthy()
-    expect(await screen.findByText(`ali-${tag}@bluecafe.test`, {}, { timeout: 8000 })).toBeTruthy()
-    // A second admin for the same business.
-    await user.click(screen.getByRole('button', { name: /Add admin/ }))
+    const tag = Date.now().toString(36) // each run adds an account
+    await user.click(nav().getByText('Admins'))
+    await user.click(await screen.findByRole('button', { name: /Add admin/ }))
     const a = within(await findDialog())
     await user.type(a.getByLabelText('Name'), 'Zara Khan')
-    await user.type(a.getByLabelText(/Email/), `zara-${tag}@bluecafe.test`)
+    await user.type(a.getByLabelText(/Email/), `zara-${tag}@demo.test`)
     await user.click(a.getByRole('button', { name: 'Add admin' }))
-    expect(await screen.findByText(`zara-${tag}@bluecafe.test`, {}, { timeout: 8000 })).toBeTruthy()
+    expect(await screen.findByText(`zara-${tag}@demo.test`, {}, { timeout: 8000 })).toBeTruthy()
   })
 
-  it('admin: sees only their own business, edits its look, and cannot see Businesses', async () => {
+  it('owner: adds another business, works in it, and switches back', async () => {
+    const user = await signIn('super@demo.test')
+    await screen.findByText('Late today', {}, { timeout: 8000 })
+    const tag = Date.now().toString(36)
+    await user.click(screen.getByRole('combobox', { name: 'Business' }))
+    await user.click(await screen.findByRole('option', { name: /Add another business/, hidden: true }))
+    const d = within(await findDialog())
+    await user.type(d.getByLabelText('Business name'), `Shop ${tag}`)
+    await user.click(d.getByRole('button', { name: 'Add business' }))
+    await waitFor(() => expect(document.title).toContain(`Shop ${tag}`), { timeout: 8000 })
+    expect(screen.queryByText('Imran Qureshi')).toBeNull()
+  })
+
+  it('anyone can start a business and becomes its owner', async () => {
+    const user = userEvent.setup()
+    render(<Root />)
+    await user.click(await screen.findByRole('button', { name: 'Start your business' }))
+    const tag = Date.now().toString(36)
+    await user.type(screen.getByLabelText('Business name'), `Blue Cafe ${tag}`)
+    await user.type(screen.getByLabelText('Your name'), 'Ali Raza')
+    await user.type(screen.getByLabelText(/^Email/), `ali-${tag}@bluecafe.test`)
+    await user.type(screen.getByLabelText('Password'), 'Cafe12345')
+    await user.type(screen.getByLabelText('Repeat password'), 'Cafe12345')
+    await user.click(screen.getByRole('button', { name: 'Create my business' }))
+    await waitFor(() => expect(nav().getByText('Admins')).toBeTruthy(), { timeout: 8000 })
+    expect(document.title).toContain(`Blue Cafe ${tag}`)
+  })
+
+  it('admin: cannot see Admins, and the owner of another business sees only their own', async () => {
+    await signIn('admin@demo.test')
+    await screen.findByText('Late today', {}, { timeout: 8000 })
+    expect(nav().queryByText('Admins')).toBeNull()
+    cleanup()
+    localStorage.clear()
     const user = await signIn('sara@demo.test')
     await screen.findAllByText(/Late today|Day off|All employees/, {}, { timeout: 8000 })
-    for (const hidden of ['Businesses', 'Admins']) expect(nav().queryByText(hidden)).toBeNull()
     expect(screen.queryByText('Demo Restaurant')).toBeNull()
     await user.click(nav().getByText('Settings'))
     const name = (await screen.findByLabelText(/^Business name/, {}, { timeout: 8000 })) as HTMLInputElement

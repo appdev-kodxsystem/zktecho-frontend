@@ -28,7 +28,9 @@ export function EmployeePage({ id: own }: { id?: string }) {
   const report = monthReport(employee, month, records, settings, now)
   const schedule = scheduleOn(employee, now.date)
   const shift = settings.shifts[schedule.shift]
-  const past = report.days.filter((d) => !['none', 'left', 'upcoming'].includes(d.status))
+  const upcoming = employee.schedules.find((s) => s.from > now.date)
+  const upcomingShift = upcoming && settings.shifts[upcoming.shift]
+  const past = report.days.filter((d) => d.date <= now.date && !['none', 'left', 'upcoming'].includes(d.status))
   const first = `${month}-01`
   const last = past.length ? past[past.length - 1].date : first
   const [from, to] = range && range[0] >= first && range[1] <= `${month}-31` ? range : [first, last]
@@ -41,7 +43,7 @@ export function EmployeePage({ id: own }: { id?: string }) {
       {isManager && <Link to="/employees" className="back"><ArrowLeft size={16} aria-hidden /> Employees</Link>}
       <PageHead
         title={employee.name}
-        sub={<>ID {employee.id}{employee.role && ` · ${employee.role}`} · {shift.name} shift, {clock(shift.start)} – {clock(shift.end)} · {schedule.weeklyOff === null ? 'No weekly day off' : `${WEEKDAYS[schedule.weeklyOff]} off`}</>}
+        sub={<>ID {employee.id}{employee.role && ` · ${employee.role}`} · {shift.name} shift, {clock(shift.start)} – {clock(shift.end)} · {schedule.weeklyOff === null ? 'No weekly day off' : `${WEEKDAYS[schedule.weeklyOff]} off`}{upcoming && upcomingShift && <> · From {mediumDate(upcoming.from)}: {upcomingShift.name} shift, {upcoming.weeklyOff === null ? 'no weekly day off' : `${WEEKDAYS[upcoming.weeklyOff]} off`}</>}</>}
       >
         {!isManager ? null : employee.removed ? (
           <button type="button" className="btn" onClick={() => setDialog('restore')}><RotateCcw size={16} aria-hidden /> Restore</button>

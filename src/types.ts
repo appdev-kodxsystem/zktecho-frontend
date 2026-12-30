@@ -30,7 +30,7 @@ export interface Employee {
   removed?: { lastDay: string; by: StaffRole }
 }
 
-/** Managers. Both can run the day to day; only a super admin changes settings and manager accounts. */
+/** Managers. Both can run the day to day; only the owner changes pay rules and adds admins. */
 export type StaffRole = 'admin' | 'superadmin'
 export type Role = StaffRole | 'employee'
 
@@ -75,15 +75,6 @@ export interface Settings {
 
 /** What makes a business look like itself: its name, logo and colours. */
 export type Branding = Pick<Settings, 'restaurant' | 'logo' | 'theme'>
-
-export interface OrgSummary {
-  id: string
-  name: string
-  logo: string | null
-  brand: string
-  employees: number
-  admins: number
-}
 
 /** A person who manages one business. */
 export interface OrgAdmin {

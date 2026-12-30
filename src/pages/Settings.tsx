@@ -35,7 +35,7 @@ const ago = (iso: string) => {
 }
 
 export function SettingsPage() {
-  const { settings, saveSettings, refresh, notify, role, connected, org, saveBranding } = useStore()
+  const { settings, saveSettings, refresh, notify, role, connected, org, saveBranding, deleteBusiness } = useStore()
   const canEdit = role === 'superadmin' || (!connected && role === 'admin')
   const canBrand = role === 'superadmin' || role === 'admin'
   const own: Branding = { restaurant: settings.restaurant, logo: settings.logo, theme: settings.theme }
@@ -47,7 +47,7 @@ export function SettingsPage() {
     return () => applyTheme(settings.theme)
   }, [look.theme, settings.theme])
   const [form, setForm] = useState(settings)
-  const [ask, setAsk] = useState<'save' | null>(null)
+  const [ask, setAsk] = useState<'save' | 'delete' | null>(null)
   const [device, setDevice] = useState<DeviceStatus | null>(null)
   const [busy, setBusy] = useState<'sync' | 'test' | null>(null)
   const [bridgeKey, setBridgeKey] = useState('')
@@ -104,7 +104,7 @@ export function SettingsPage() {
               onClick={async () => {
                 try {
                   const next = { ...look, restaurant: look.restaurant.trim() }
-                  if (saveBranding) await saveBranding(org.id, next)
+                  if (saveBranding) await saveBranding(next)
                   else await saveSettings({ ...settings, ...next })
                   setLook(next)
                   notify('The look was saved.')
@@ -116,7 +116,7 @@ export function SettingsPage() {
           </div>
         </section>
       )}
-      {!canEdit && <p className="notice gone">Only a super admin can change the settings below.{connected ? ' You can still sync the machine.' : ''}</p>}
+      {!canEdit && <p className="notice gone">Only the owner can change the settings below.{connected ? ' You can still sync the machine.' : ''}</p>}
       <fieldset className="plain" disabled={!canEdit}>
 
       <section className="card">
@@ -207,6 +207,14 @@ export function SettingsPage() {
       </section>}
       {!connected && <p className="notice">Demo mode: the machine connection appears here once the backend is connected.</p>}
 
+      {deleteBusiness && (
+        <section className="card">
+          <h2>Delete this business</h2>
+          <p className="hint">Removes {org.name} for good: its employees, attendance records and every account. This cannot be undone.</p>
+          <button type="button" className="btn danger" onClick={() => setAsk('delete')}>Delete {org.name}</button>
+        </section>
+      )}
+
       {canEdit && (
         <div className="save-bar">
           <button className="btn primary" disabled={!changed || badShift}>Save settings</button>
@@ -215,6 +223,7 @@ export function SettingsPage() {
         </div>
       )}
     </form>
+    {ask === 'delete' && deleteBusiness && <DeleteBusiness name={org.name} onDelete={deleteBusiness} onClose={() => setAsk(null)} />}
     {ask === 'save' && (
       <Modal small title="Save these settings?" action="Save settings" onClose={() => setAsk(null)}
         onConfirm={async () => {
@@ -228,5 +237,21 @@ export function SettingsPage() {
       </Modal>
     )}
     </>
+  )
+}
+
+function DeleteBusiness({ name, onDelete, onClose }: { name: string; onDelete: () => Promise<void>; onClose: () => void }) {
+  const [typed, setTyped] = useState('')
+  return (
+    <Modal small danger title={`Delete ${name}?`} action="Delete business" onClose={onClose}
+      onConfirm={async () => {
+        if (typed.trim() !== name) throw new Error('Type the business name exactly to confirm.')
+        await onDelete()
+      }}>
+      <p>All of its employees, attendance records and admin accounts are removed for good.</p>
+      <label className="field">Type <strong>{name}</strong> to confirm
+        <input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
+      </label>
+    </Modal>
   )
 }

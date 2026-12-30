@@ -12,8 +12,8 @@ npm run build
 
 ## Businesses, admins and look
 
-- The **super admin** (platform owner) adds businesses (**Businesses** in the menu), then adds one or more **admins** to each. Each business has its own name, logo and colours, set by the super admin or by that business's admin (Settings, or the business page).
-- In the standalone demo a role switcher in the sidebar lets you try super admin, admin and employee.
+- Anyone can start a business from the sign-in page and becomes its **owner**. The owner adds the business's **admins** (**Admins** in the menu). Each business has its own name, logo and colours, set by the owner or an admin (Settings). The owner can also delete the business there. One owner can have several businesses: the sidebar switcher has **+ Add another business**.
+- In the standalone demo a role switcher in the sidebar lets you try owner, admin and employee.
 - Every table has filters for past data: a date range (Today, Last 7 days, This month, any two dates…) or a month, search, shift and status, sorting, and paging. **View** opens an employee; names are plain text.
 
 ## Connecting the backend
@@ -23,26 +23,25 @@ npm run build
 
 | Email | Role | Password |
 |---|---|---|
-| super@demo.test | super admin (owner of the platform) | Demo1234 |
+| super@demo.test | owner of Demo Restaurant | Demo1234 |
 | admin@demo.test | admin of Demo Restaurant | Demo1234 |
-| sara@demo.test | admin of Second Business | Demo1234 |
 | bilal@demo.test | employee of Demo Restaurant | Demo1234 |
+| sara@demo.test | owner of Second Business | Demo1234 |
 
-The super admin gets **Businesses** and **Admins** in the menu and a business switcher; the choice is sent to the API as
-`X-Org-Id`. Admins and employees see only their own business. In connected mode profile pictures stay in the browser
-(the backend has no field for them yet) and people cannot rename themselves.
+Everyone sees only their own business. The owner also gets **Admins** in the menu. In connected mode profile pictures stay
+in the browser (the backend has no field for them yet) and people cannot rename themselves.
 
 ## Screens by role
 
-| | Employee | Admin | Super admin |
+| | Employee | Admin | Owner |
 |---|---|---|---|
 | Own attendance and salary slip | yes | | |
 | Today, Attendance, Employees, Payroll, slips | | yes | yes |
 | Mark paid leave, edit or remove employees | | yes | yes |
 | Sync the machine | | yes | yes |
 | Accounts: employee logins | | yes | yes |
-| Name, logo and colours of a business | | yes (own) | yes (any) |
-| Admins of each business (add, reset, turn off) | | | yes |
+| Name, logo and colours of the business | | yes | yes |
+| Admins (add, reset, turn off) and deleting the business | | | yes |
 | Change settings (shifts, pay rules, machine address) | | read only | yes |
 
 ## Where things are

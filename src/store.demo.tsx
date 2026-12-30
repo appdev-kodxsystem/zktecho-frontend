@@ -2,53 +2,42 @@ import { CircleCheck } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { defaultSettings, demoEmployees, demoNow, demoPunches, months } from './data/mock'
 import { needsSetup, punchKey, type PunchIndex } from './lib/attendance'
-import { cleanTheme, presets } from './lib/theme'
+import { cleanTheme } from './lib/theme'
 import { Context, type Store } from './store'
 import type { Branding, Employee, Leave, OrgAdmin, Role, Settings } from './types'
 
 /**
- * The standalone app: sample data kept in this browser, no server. It behaves like the real thing would for a
- * platform with several businesses: the super admin creates a business, adds its admins, and sets its look.
+ * The standalone app: sample data kept in this browser, no server. You are the owner of one sample business
+ * and can look at it as an admin or an employee too.
  */
-interface OrgData {
-  id: string
+interface BusinessData {
   all: Employee[]
   settings: Settings
   leaves: Record<string, Leave>
   admins: OrgAdmin[]
 }
 interface Saved {
-  orgs: OrgData[]
-  currentOrgId: string
+  business: BusinessData
   role: Role
 }
 
-const KEY = 'attendance-demo-v3'
+const KEY = 'attendance-demo-v4'
 const OWN_ID = '2'
-const none: PunchIndex = new Map()
 const demoPunchIndex: PunchIndex = new Map(demoPunches.map((p) => [punchKey(p.userId, p.date), p]))
 const today = demoNow.date
 
 const fresh = (): Saved => ({
-  currentOrgId: 'o1',
   role: 'superadmin',
-  orgs: [
-    {
-      id: 'o1', all: demoEmployees, settings: defaultSettings, leaves: {},
-      admins: [{ id: 'a1', name: 'Demo Admin', email: 'admin@yourrestaurant.test', active: true, addedOn: today }],
-    },
-    {
-      id: 'o2', all: [], leaves: {},
-      settings: { ...defaultSettings, restaurant: 'Second Business', deviceIp: '', theme: presets[1].theme },
-      admins: [{ id: 'a2', name: 'Sara Khan', email: 'sara@second.test', active: true, addedOn: today }],
-    },
-  ],
+  business: {
+    all: demoEmployees, settings: defaultSettings, leaves: {},
+    admins: [{ id: 'a1', name: 'Demo Admin', email: 'admin@yourrestaurant.test', active: true, addedOn: today }],
+  },
 })
 
 function load(): Saved {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '')
-    if (Array.isArray(saved.orgs) && saved.orgs.length) return { ...fresh(), ...saved }
+    if (saved.business && Array.isArray(saved.business.all)) return { ...fresh(), ...saved }
   } catch {
     // Nothing saved yet, or storage is blocked.
   }
@@ -84,34 +73,22 @@ export function DemoStoreProvider({ children }: { children: ReactNode }) {
   const notify = useCallback((message: string) => setToast({ id: Date.now(), message }), [])
 
   const value = useMemo<Store>(() => {
-    const org = data.orgs.find((o) => o.id === data.currentOrgId) ?? data.orgs[0]
-    const edit = (id: string, f: (o: OrgData) => OrgData) =>
-      setData((d) => ({ ...d, orgs: d.orgs.map((o) => (o.id === id ? f(o) : o)) }))
-    const here = (f: (o: OrgData) => OrgData) => edit(org.id, f)
+    const org = data.business
+    const here = (f: (o: BusinessData) => BusinessData) => setData((d) => ({ ...d, business: f(d.business) }))
     const change = (id: string, f: (e: Employee) => Employee) => here((o) => ({ ...o, all: o.all.map((e) => (e.id === id ? f(e) : e)) }))
     const by = data.role === 'employee' ? 'admin' : data.role
     const everyone = org.all.filter((e) => !needsSetup(e))
     const theme = (s: Settings) => ({ ...s, theme: cleanTheme(s.theme), logo: s.logo ?? null })
-    const orgOf = (id: string) => {
-      const o = data.orgs.find((x) => x.id === id)
-      if (!o) throw new Error('That business no longer exists.')
-      return o
-    }
-    const superOnly = () => {
-      if (data.role !== 'superadmin') throw new Error('Only the super admin can do that.')
+    const ownerOnly = () => {
+      if (data.role !== 'superadmin') throw new Error('Only the owner can do that.')
     }
     return {
       connected: false,
-      multiOrg: true,
-      org: { id: org.id, name: org.settings.restaurant },
-      orgs: (data.role === 'superadmin' ? data.orgs : [org]).map((o) => ({
-        id: o.id, name: o.settings.restaurant, logo: o.settings.logo ?? null, brand: cleanTheme(o.settings.theme).brand,
-        employees: o.all.filter((e) => !needsSetup(e) && !e.removed).length, admins: o.admins.length,
-      })),
-      adminsOf: (id) => data.orgs.find((o) => o.id === id)?.admins ?? [],
+      org: { id: 'o1', name: org.settings.restaurant },
+      admins: org.admins,
       now: demoNow,
       months,
-      records: { punches: org.id === 'o1' ? demoPunchIndex : none, leaves: org.leaves },
+      records: { punches: demoPunchIndex, leaves: org.leaves },
       everyone,
       employees: everyone.filter((e) => !e.removed),
       removed: org.all.filter((e) => e.removed),
@@ -119,7 +96,7 @@ export function DemoStoreProvider({ children }: { children: ReactNode }) {
       settings: theme(org.settings),
       role: data.role,
       userName: 'Demo user',
-      ownEmployeeId: data.role === 'employee' && org.id === 'o1' ? OWN_ID : null,
+      ownEmployeeId: data.role === 'employee' ? OWN_ID : null,
       isManager: data.role !== 'employee',
       saveEmployee: async (e) => change(e.id, () => e),
       addEmployee: async (id) => {
@@ -140,59 +117,29 @@ export function DemoStoreProvider({ children }: { children: ReactNode }) {
       refresh: async () => {},
       setDemoRole: (role) => setData((d) => ({ ...d, role })),
       resetDemo: () => setData((d) => ({ ...fresh(), role: d.role })),
-      switchOrg: (id) => setData((d) => (d.orgs.some((o) => o.id === id) ? { ...d, currentOrgId: id } : d)),
-      createOrg: async ({ name, adminName, adminEmail, adminPassword }) => {
-        superOnly()
-        if (!name.trim()) throw new Error('Enter the business name.')
-        if (!adminName.trim()) throw new Error("Enter the admin's name.")
-        checkEmail(adminEmail)
-        checkPassword(adminPassword)
-        if (data.orgs.some((o) => o.settings.restaurant.trim().toLowerCase() === name.trim().toLowerCase()))
-          throw new Error('There is already a business with that name.')
-        const id = newId('o')
-        const created: OrgData = {
-          id, all: [], leaves: {},
-          settings: { ...defaultSettings, restaurant: name.trim(), deviceIp: '' },
-          admins: [{ id: newId('a'), name: adminName.trim(), email: adminEmail.trim().toLowerCase(), active: true, addedOn: today }],
-        }
-        setData((d) => ({ ...d, orgs: [...d.orgs, created] }))
-        return id
-      },
-      deleteOrg: async (id) => {
-        superOnly()
-        if (data.orgs.length <= 1) throw new Error('You need at least one business.')
-        orgOf(id)
-        setData((d) => {
-          const orgs = d.orgs.filter((o) => o.id !== id)
-          return { ...d, orgs, currentOrgId: d.currentOrgId === id ? orgs[0].id : d.currentOrgId }
-        })
-      },
-      saveBranding: async (id, b: Branding) => {
+      saveBranding: async (b: Branding) => {
         if (data.role === 'employee') throw new Error('You cannot change this.')
         if (!b.restaurant.trim()) throw new Error('Enter the business name.')
-        orgOf(id)
-        edit(id, (o) => ({ ...o, settings: { ...o.settings, restaurant: b.restaurant.trim(), logo: b.logo, theme: b.theme } }))
+        here((o) => ({ ...o, settings: { ...o.settings, restaurant: b.restaurant.trim(), logo: b.logo, theme: b.theme } }))
       },
-      addAdmin: async (id, { name, email, password }) => {
-        superOnly()
-        const o = orgOf(id)
+      addAdmin: async ({ name, email, password }) => {
+        ownerOnly()
         if (!name.trim()) throw new Error("Enter the admin's name.")
         checkEmail(email)
         checkPassword(password)
-        if (data.orgs.some((x) => x.admins.some((a) => a.email === email.trim().toLowerCase())))
-          throw new Error('An account with this email already exists.')
-        edit(o.id, (x) => ({ ...x, admins: [...x.admins, { id: newId('a'), name: name.trim(), email: email.trim().toLowerCase(), active: true, addedOn: today }] }))
+        if (org.admins.some((a) => a.email === email.trim().toLowerCase())) throw new Error('An account with this email already exists.')
+        here((o) => ({ ...o, admins: [...o.admins, { id: newId('a'), name: name.trim(), email: email.trim().toLowerCase(), active: true, addedOn: today }] }))
       },
-      setAdminActive: async (id, adminId, active) => {
-        superOnly()
-        edit(id, (o) => ({ ...o, admins: o.admins.map((a) => (a.id === adminId ? { ...a, active } : a)) }))
+      setAdminActive: async (adminId, active) => {
+        ownerOnly()
+        here((o) => ({ ...o, admins: o.admins.map((a) => (a.id === adminId ? { ...a, active } : a)) }))
       },
-      removeAdmin: async (id, adminId) => {
-        superOnly()
-        edit(id, (o) => ({ ...o, admins: o.admins.filter((a) => a.id !== adminId) }))
+      removeAdmin: async (adminId) => {
+        ownerOnly()
+        here((o) => ({ ...o, admins: o.admins.filter((a) => a.id !== adminId) }))
       },
-      resetAdminPassword: async (_id, _adminId, password) => {
-        superOnly()
+      resetAdminPassword: async (_adminId, password) => {
+        ownerOnly()
         checkPassword(password)
       },
       notify,

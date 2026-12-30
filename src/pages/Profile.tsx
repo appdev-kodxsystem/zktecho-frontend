@@ -63,7 +63,7 @@ export function ProfilePage() {
 
   return (
     <>
-      <PageHead title="My account" sub={`${roleText[role]}${role === 'superadmin' ? '' : ` at ${org.name}`}`} />
+      <PageHead title="My account" sub={`${roleText[role]} at ${org.name}`} />
       <div className="stack">
         <section className="card">
           <h2>Profile</h2>
@@ -102,7 +102,7 @@ export function ProfilePage() {
             {!connected && <p className="hint">Demo mode: the starting password is {demoPasswordHint}. It is kept in this browser only.</p>}
             <div><button className="btn primary" disabled={busy || !current || !next}>{busy ? 'Please wait…' : 'Change password'}</button></div>
           </form>
-          <p className="hint">{role === 'employee' ? 'If you forget it, ask your admin to reset it.' : role === 'admin' ? 'If you forget it, the super admin can reset it for you.' : 'You are the platform owner. Keep this password safe.'}</p>
+          <p className="hint">{role === 'employee' ? 'If you forget it, ask your admin to reset it.' : role === 'admin' ? 'If you forget it, the owner can reset it for you.' : 'You own this business. Keep this password safe: only the server can reset it.'}</p>
         </section>
       </div>
     </>

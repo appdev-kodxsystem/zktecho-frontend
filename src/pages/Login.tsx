@@ -24,12 +24,13 @@ export function PasswordField({ label, value, onChange, autoComplete, hint }: {
   )
 }
 
-/** Sign in. There is no sign-up: accounts are made by the super admin (and the super admin from the command line). */
+/** Sign in, or start a new business and become its owner. Admins and employees are added by the people above them. */
 export function LoginScreen({ onSignedIn }: { onSignedIn: (u: SessionUser) => void }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [signingUp, setSigningUp] = useState(false)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -43,6 +44,8 @@ export function LoginScreen({ onSignedIn }: { onSignedIn: (u: SessionUser) => vo
     }
   }
 
+  if (signingUp) return <SignupScreen onSignedIn={onSignedIn} onBack={() => setSigningUp(false)} />
+
   return (
     <main className="auth">
       <form className="auth-card" onSubmit={submit}>
@@ -55,7 +58,63 @@ export function LoginScreen({ onSignedIn }: { onSignedIn: (u: SessionUser) => vo
         <PasswordField label="Password" value={password} onChange={setPassword} autoComplete="current-password" />
         {error && <p className="problem" role="alert">{error}</p>}
         <button className="btn primary" disabled={busy}>{busy ? 'Please wait…' : 'Sign in'}</button>
-        <p className="auth-note">Forgot your password? Ask your manager to reset it for you.</p>
+        <p className="auth-note">New here? <button type="button" className="link" onClick={() => setSigningUp(true)}>Start your business</button></p>
+        <details className="auth-help">
+          <summary>Forgot your password?</summary>
+          <ul>
+            <li><strong>Employee:</strong> ask your manager (admin). They reset it and give you a temporary password.</li>
+            <li><strong>Admin:</strong> ask the owner of your business to reset it.</li>
+            <li><strong>Owner:</strong> ask whoever runs the server. They can reset it from the terminal.</li>
+          </ul>
+          <p>Sign in with the temporary password. You will then choose your own.</p>
+        </details>
+      </form>
+    </main>
+  )
+}
+
+function SignupScreen({ onSignedIn, onBack }: { onSignedIn: (u: SessionUser) => void; onBack: () => void }) {
+  const [businessName, setBusinessName] = useState('')
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [again, setAgain] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    setError('')
+    if (password !== again) return setError('The two passwords are not the same.')
+    setBusy(true)
+    try {
+      onSignedIn(await auth.signup({ businessName, name, email, password }))
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <main className="auth">
+      <form className="auth-card" onSubmit={submit}>
+        <img src="/icon.svg" alt="" width="44" height="44" />
+        <h1>Start your business</h1>
+        <p className="sub">You own this business. You add its admins and staff after.</p>
+        <label className="field">Business name
+          <input required maxLength={80} value={businessName} onChange={(e) => setBusinessName(e.target.value)} autoComplete="organization" autoFocus />
+        </label>
+        <label className="field">Your name
+          <input required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
+        </label>
+        <label className="field">Email (you sign in with this)
+          <input required type="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" />
+        </label>
+        <PasswordField label="Password" value={password} onChange={setPassword} autoComplete="new-password" hint={passwordHint} />
+        <PasswordField label="Repeat password" value={again} onChange={setAgain} autoComplete="new-password" />
+        {error && <p className="problem" role="alert">{error}</p>}
+        <button className="btn primary" disabled={busy}>{busy ? 'Please wait…' : 'Create my business'}</button>
+        <p className="auth-note">Already have an account? <button type="button" className="link" onClick={onBack}>Sign in</button></p>
       </form>
     </main>
   )

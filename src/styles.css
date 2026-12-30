@@ -43,7 +43,7 @@ button { cursor: pointer; }
 
 /* Shell */
 .shell { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; }
-.side { background: var(--brand); color: #fff; padding: 20px 12px; display: flex; flex-direction: column; gap: 24px; position: sticky; top: 0; height: 100vh; }
+.side { background: var(--brand); color: #fff; padding: 20px 12px; display: flex; flex-direction: column; gap: 24px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
 .side :focus-visible { outline-color: #fff; }
 .brand { display: flex; gap: 10px; align-items: center; padding: 0 8px; }
 .brand img { border-radius: 8px; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.25); }
@@ -387,8 +387,9 @@ legend { font-weight: 600; font-size: 0.9375rem; margin-bottom: 5px; padding: 0;
 .auth-card .sub { color: var(--ink-2); margin-top: -8px; }
 .auth-card .btn { justify-content: center; min-height: 44px; }
 .auth-note { color: var(--ink-2); font-size: 0.875rem; text-align: center; }
-.password { display: flex; align-items: center; gap: 6px; }
-.password input { flex: 1; min-width: 0; }
+.password { position: relative; display: block; width: 100%; }
+.password input { width: 100%; min-width: 0; padding-right: 46px; }
+.password .icon-btn { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); }
 .fieldset.plain, fieldset.plain { display: contents; }
 .dialog-error { margin: 12px 0 0; }
 .actions-row { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0; }
@@ -513,3 +514,13 @@ html, body { overflow-x: clip; }
 .admin-table tr.is-off .org-cell { opacity: 0.6; }
 .row-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
 @media (max-width: 760px) { .row-actions { flex-wrap: wrap; } }
+
+.auth-help { color: var(--ink-2); font-size: 0.875rem; }
+.auth-help summary { cursor: pointer; text-align: center; }
+.auth-help ul { margin: 10px 0 6px; padding-left: 18px; display: grid; gap: 6px; }
+.auth-help p { margin: 6px 0 0; }
+
+/* Everything you can press shows the pointing hand. */
+a, button, summary, select, label:has(input[type=radio]), label:has(input[type=checkbox]), input[type=radio], input[type=checkbox], input[type=file], [role=button], [role=option], [role=combobox], .btn, .icon-btn, .link { cursor: pointer; }
+button:disabled, .btn:disabled, .icon-btn:disabled, .btn[aria-disabled=true] { cursor: not-allowed; }
+.password input { cursor: text; }

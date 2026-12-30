@@ -21,7 +21,9 @@ export function EmployeeDialog({ employee, onClose }: { employee: Employee; onCl
   const [joined, setJoined] = useState(employee.joined)
   const [shift, setShift] = useState<ShiftId | ''>(latest?.shift ?? '')
   const [off, setOff] = useState(latest?.weeklyOff?.toString() ?? '')
-  const [from, setFrom] = useState(tomorrow)
+  const [when, setWhen] = useState<'now' | 'tomorrow' | 'date'>('tomorrow')
+  const [picked, setPicked] = useState(tomorrow)
+  const from = when === 'now' ? now.date : when === 'tomorrow' ? tomorrow : picked
 
   const weeklyOff = off === '' ? null : Number(off)
   const moved = !!current && (shift !== latest?.shift || weeklyOff !== latest?.weeklyOff)
@@ -67,10 +69,25 @@ export function EmployeeDialog({ employee, onClose }: { employee: Employee; onCl
           <DatePicker label="Joined on" value={joined} max={now.date} onChange={setJoined} />
         </div>
         {moved && (
-          <div className="field wide">New shift or day off starts on
-            <DatePicker label="New shift or day off starts on" value={from} min={joined} onChange={setFrom} />
+          <fieldset className="wide">
+            <legend>When should the change start?</legend>
+            <div className="choices">
+              <label>
+                <input type="radio" name="when" checked={when === 'now'} onChange={() => setWhen('now')} />
+                <span><strong>Change now</strong>Today already follows the new shift</span>
+              </label>
+              <label>
+                <input type="radio" name="when" checked={when === 'tomorrow'} onChange={() => setWhen('tomorrow')} />
+                <span><strong>From tomorrow</strong>Today stays as it is</span>
+              </label>
+              <label>
+                <input type="radio" name="when" checked={when === 'date'} onChange={() => setWhen('date')} />
+                <span><strong>From another day</strong>You pick the date</span>
+              </label>
+            </div>
+            {when === 'date' && <DatePicker label="New shift or day off starts on" value={picked} min={joined} onChange={setPicked} />}
             <small>Days before this keep the old shift, so past lateness does not change.</small>
-          </div>
+          </fieldset>
         )}
       </div>
     </Modal>

@@ -10,7 +10,7 @@ export class ApiError extends Error {
   }
 }
 
-/** The business the super admin is looking at. Sent with every request as X-Org-Id. */
+/** The business an owner has open. Sent with every request as X-Org-Id. Anyone else only has one, so it is ignored. */
 const ORG_KEY = 'attendance-org'
 let orgChoice: string | null = (() => { try { return localStorage.getItem(ORG_KEY) } catch { return null } })()
 export const getOrgChoice = () => orgChoice
@@ -63,12 +63,20 @@ http.interceptors.response.use(undefined, async (error: AxiosError) => {
   throw error
 })
 
+function fallbackMessage(status: number) {
+  if (status === 429) return 'Too many tries. Wait a few minutes and try again.'
+  if (status === 403) return 'You are not allowed to do that.'
+  if (status === 404) return 'That could not be found.'
+  if (status >= 500) return 'Something went wrong on our side. Try again in a moment.'
+  return 'That did not work. Please check what you entered and try again.'
+}
+
 function toApiError(e: unknown): ApiError {
   if (e instanceof ApiError) return e
   if (axios.isAxiosError(e)) {
     if (!e.response) return new ApiError('Cannot reach the server. Check your connection and try again.', 0, 'NETWORK')
     const body = e.response.data as { error?: string; code?: string } | undefined
-    return new ApiError(body?.error ?? `The server answered with an error (${e.response.status}).`, e.response.status, body?.code)
+    return new ApiError(body?.error ?? fallbackMessage(e.response.status), e.response.status, body?.code)
   }
   return new ApiError(e instanceof Error ? e.message : 'Something went wrong.', 0)
 }
@@ -132,6 +140,10 @@ export const auth = {
   async login(email: string, password: string) {
     setOrgChoice(null) // a different person may sign in than last time
     return keep(await request<Session>('POST', '/auth/login', { email, password }, { public: true }))
+  },
+  async signup(input: { businessName: string; name: string; email: string; password: string }) {
+    setOrgChoice(null)
+    return keep(await request<Session>('POST', '/auth/signup', input, { public: true }))
   },
   async changePassword(currentPassword: string, newPassword: string) {
     return keep(await request<Session>('POST', '/auth/change-password', { currentPassword, newPassword }))
