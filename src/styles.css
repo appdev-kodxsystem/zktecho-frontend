@@ -505,3 +505,11 @@ html, body { overflow-x: clip; }
 .options > div { min-height: 40px; }
 .options > div:hover { background: var(--accent-soft); }
 .options [aria-selected='true'] { color: var(--accent-strong); }
+
+.stack.wide { max-width: 1120px; }
+.admin-table td { padding-block: 14px; vertical-align: middle; }
+.admin-table .person strong { font-size: 1rem; }
+.admin-table .person span { color: var(--ink-2); }
+.admin-table tr.is-off .org-cell { opacity: 0.6; }
+.row-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+@media (max-width: 760px) { .row-actions { flex-wrap: wrap; } }

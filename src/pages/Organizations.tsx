@@ -1,6 +1,7 @@
 import { ArrowLeft, Building2, KeyRound, Plus, Power, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Avatar } from '../components/Avatar'
 import { BrandingEditor } from '../components/Branding'
 import { ResultBar, SearchBox } from '../components/filters'
 import { Modal } from '../components/Modal'
@@ -99,7 +100,7 @@ function NewBusiness({ onCreate, onClose }: {
 /** The admins of one business, with adding, password reset, turning off and removing. */
 export function AdminsSection({ id }: { id: string }) {
   const { adminsOf, addAdmin, setAdminActive, removeAdmin, resetAdminPassword, notify } = useStore()
-  const [dialog, setDialog] = useState<'admin' | { reset: string } | null>(null)
+  const [dialog, setDialog] = useState<'admin' | { reset: string } | { remove: string } | null>(null)
   const admins = adminsOf(id)
   return (
     <>
@@ -110,26 +111,26 @@ export function AdminsSection({ id }: { id: string }) {
           </div>
           {admins.length === 0 ? <Empty>No admin yet. Add one so someone can run this business.</Empty> : (
             <div className="scroll">
-              <table>
-                <thead><tr><th>Name</th><th>Email</th><th>Status</th><th>Added</th><th><span className="sr">Actions</span></th></tr></thead>
+              <table className="admin-table">
+                <thead><tr><th>Admin</th><th>Status</th><th>Added</th><th><span className="sr">Actions</span></th></tr></thead>
                 <tbody>
                   {admins.map((a) => (
-                    <tr key={a.id}>
-                      <td><strong>{a.name}</strong></td>
-                      <td>{a.email}</td>
+                    <tr key={a.id} className={a.active ? '' : 'is-off'}>
+                      <td>
+                        <span className="org-cell"><Avatar name={a.name} src={null} size={40} />
+                          <span className="person"><strong>{a.name}</strong><span>{a.email}</span></span>
+                        </span>
+                      </td>
                       <td>{a.active ? <span className="status s-ontime">Active</span> : <span className="status s-absent">Turned off</span>}</td>
-                      <td>{mediumDate(a.addedOn)}</td>
-                      <td className="num">
-                        <button type="button" className="btn slim" onClick={() => setDialog({ reset: a.id })}><KeyRound size={15} aria-hidden /> Reset password</button>{' '}
+                      <td className="nowrap">{mediumDate(a.addedOn)}</td>
+                      <td className="num"><div className="row-actions">
+                        <button type="button" className="btn slim" onClick={() => setDialog({ reset: a.id })}><KeyRound size={15} aria-hidden /> Reset password</button>
                         <button type="button" className="btn slim" onClick={async () => {
                           await setAdminActive!(id, a.id, !a.active)
                           notify(`${a.name}'s account was turned ${a.active ? 'off' : 'on'}.`)
-                        }}><Power size={15} aria-hidden /> {a.active ? 'Turn off' : 'Turn on'}</button>{' '}
-                        <button type="button" className="icon-btn danger" aria-label={`Remove ${a.name}`} onClick={async () => {
-                          await removeAdmin!(id, a.id)
-                          notify(`${a.name} was removed.`)
-                        }}><Trash2 size={17} /></button>
-                      </td>
+                        }}><Power size={15} aria-hidden /> {a.active ? 'Turn off' : 'Turn on'}</button>
+                        <button type="button" className="icon-btn danger" aria-label={`Remove ${a.name}`} onClick={() => setDialog({ remove: a.id })}><Trash2 size={17} /></button>
+                      </div></td>
                     </tr>
                   ))}
                 </tbody>
@@ -139,7 +140,13 @@ export function AdminsSection({ id }: { id: string }) {
         </section>
 
       {dialog === 'admin' && <AddAdmin onClose={() => setDialog(null)} onAdd={async (i) => { await addAdmin!(id, i); notify(`${i.name.trim()} was added as an admin.`) }} />}
-      {dialog && typeof dialog === 'object' && (
+      {dialog && typeof dialog === 'object' && 'remove' in dialog && (
+        <Modal small danger title={`Remove ${admins.find((a) => a.id === dialog.remove)?.name ?? 'this admin'}?`} action="Remove admin" onClose={() => setDialog(null)}
+          onConfirm={async () => { const a = admins.find((x) => x.id === dialog.remove); await removeAdmin!(id, dialog.remove); notify(`${a?.name ?? 'The admin'} was removed.`) }}>
+          <p>They can no longer sign in. Everything they entered stays.</p>
+        </Modal>
+      )}
+      {dialog && typeof dialog === 'object' && 'reset' in dialog && (
         <ResetAdmin name={admins.find((a) => a.id === dialog.reset)?.name ?? ''} onClose={() => setDialog(null)}
           onReset={async (pw) => { await resetAdminPassword!(id, dialog.reset, pw); notify('Password reset. Share the new one privately.') }} />
       )}
@@ -153,7 +160,7 @@ export function AdminsPage() {
   return (
     <>
       <PageHead title="Admins" sub={orgs.length > 1 ? `Who can run ${org.name}. Switch business in the sidebar to manage another.` : `Who can run ${org.name}.`} />
-      <div className="stack"><AdminsSection id={org.id} /></div>
+      <div className="stack wide"><AdminsSection id={org.id} /></div>
     </>
   )
 }
@@ -186,7 +193,7 @@ export function OrganizationPage() {
         <button type="button" className="btn" onClick={() => navigate('/')}>Open this business</button>
       </PageHead>
 
-      <div className="stack">
+      <div className="stack wide">
         <section className="card">
           <h2>Name, logo and colours</h2>
           {form ? (
