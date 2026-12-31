@@ -101,3 +101,18 @@ export function RestoreDialog({ employee, onClose }: { employee: Employee; onClo
     </Modal>
   )
 }
+
+export function DeleteForeverDialog({ employee, onClose }: { employee: Employee; onClose: () => void }) {
+  const { deleteEmployeeForever, notify } = useStore()
+  const name = employee.name || `User ID ${employee.id}`
+  return (
+    <Modal small title={`Delete ${name} for good?`} action="Delete for good" onClose={onClose}
+      onConfirm={async () => {
+        await deleteEmployeeForever(employee.id)
+        notify(`${name} was deleted for good.`)
+      }}>
+      <p>Their details, shifts, leaves and attendance records are erased, and past payroll no longer includes them. This cannot be undone.</p>
+      <p className="muted">If they still have a record on the machine, delete them there too, or they will show up again as new.</p>
+    </Modal>
+  )
+}

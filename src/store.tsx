@@ -43,6 +43,8 @@ export interface Store extends StoreExtras {
   addEmployee: (id: string) => Promise<void>
   removeEmployee: (id: string, lastDay: string) => Promise<void>
   restoreEmployee: (id: string) => Promise<void>
+  /** Deletes a removed person and all their records for good. */
+  deleteEmployeeForever: (id: string) => Promise<void>
   markLeave: (id: string, date: string, reason: string) => Promise<void>
   cancelLeave: (id: string, date: string) => Promise<void>
   saveSettings: (s: Settings) => Promise<void>
@@ -232,6 +234,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       addEmployee: (id) => save('POST', '/employees', { id }),
       removeEmployee: (id, lastDay) => save('POST', `/employees/${encodeURIComponent(id)}/remove`, { lastDay }),
       restoreEmployee: (id) => save('POST', `/employees/${encodeURIComponent(id)}/restore`),
+      deleteEmployeeForever: (id) => save('DELETE', `/employees/${encodeURIComponent(id)}`),
       markLeave: (id, date, reason) => save('PUT', `/employees/${encodeURIComponent(id)}/leaves/${date}`, { reason }),
       cancelLeave: (id, date) => save('DELETE', `/employees/${encodeURIComponent(id)}/leaves/${date}`),
       saveSettings: (s) => save('PUT', '/settings', s),

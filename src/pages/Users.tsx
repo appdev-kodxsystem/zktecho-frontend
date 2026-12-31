@@ -114,8 +114,10 @@ export function CopyablePassword({ value, onChange }: { value: string; onChange:
     <div className="field">Temporary password
       <span className="password">
         <input required minLength={8} maxLength={128} value={value} onChange={(e) => onChange(e.target.value)} autoComplete="off" spellCheck={false} />
-        <button type="button" className="btn slim" onClick={() => onChange(temporaryPassword())}>New</button>
-        <button type="button" className="btn slim" onClick={() => navigator.clipboard?.writeText(value).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) }).catch(() => {})}>{copied ? 'Copied' : 'Copy'}</button>
+        <span className="pw-actions">
+          <button type="button" className="btn slim" onClick={() => onChange(temporaryPassword())}>New</button>
+          <button type="button" className="btn slim" onClick={() => navigator.clipboard?.writeText(value).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) }).catch(() => {})}>{copied ? 'Copied' : 'Copy'}</button>
+        </span>
       </span>
       <small>Share it with them privately. They choose their own password the first time they sign in.</small>
     </div>

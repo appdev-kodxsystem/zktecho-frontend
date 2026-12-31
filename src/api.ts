@@ -145,6 +145,12 @@ export const auth = {
     setOrgChoice(null)
     return keep(await request<Session>('POST', '/auth/signup', input, { public: true }))
   },
+  async forgotPassword(email: string) {
+    await request('POST', '/auth/forgot-password', { email }, { public: true })
+  },
+  async resetPassword(token: string, password: string) {
+    await request('POST', '/auth/reset-password', { token, password }, { public: true })
+  },
   async changePassword(currentPassword: string, newPassword: string) {
     return keep(await request<Session>('POST', '/auth/change-password', { currentPassword, newPassword }))
   },

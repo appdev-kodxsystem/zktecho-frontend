@@ -1,6 +1,6 @@
 import { Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import { RemoveDialog, RestoreDialog } from '../components/actions'
+import { DeleteForeverDialog, RemoveDialog, RestoreDialog } from '../components/actions'
 import { EmployeeDialog } from '../components/EmployeeDialog'
 import { Modal } from '../components/Modal'
 import { Pager, ResultBar, SearchBox, usePaging } from '../components/filters'
@@ -18,6 +18,7 @@ export function EmployeesPage() {
   const [editing, setEditing] = useState<Employee | null>(null)
   const [removing, setRemoving] = useState<Employee | null>(null)
   const [restoring, setRestoring] = useState<Employee | null>(null)
+  const [deleting, setDeleting] = useState<Employee | null>(null)
   const [search, setSearch] = useState('')
   const [shift, setShift] = useState('all')
   const [month, setMonth] = useState(months[0])
@@ -118,12 +119,14 @@ export function EmployeesPage() {
       {removedRows.length > 0 && (
         <section className="card removed">
           <h2>Removed</h2>
+          <p className="muted">Removed people are deleted for good after 30 days. Restore them before then if it was a mistake.</p>
           <ul className="people">
             {removedRows.map((e) => (
               <li key={e.id}>
                 {e.name ? <Person employee={e} /> : <span className="person"><strong>User ID {e.id}</strong><span>No details were added</span></span>}
                 <span className="muted">Last day {mediumDate(e.removed!.lastDay)}, by {roleText[e.removed!.by]}</span>
                 <button type="button" className="btn slim" onClick={() => setRestoring(e)}><RotateCcw size={15} aria-hidden /> Restore</button>
+                <button type="button" className="btn slim danger-text" onClick={() => setDeleting(e)}><Trash2 size={15} aria-hidden /> Delete for good</button>
               </li>
             ))}
           </ul>
@@ -145,6 +148,7 @@ export function EmployeesPage() {
         </Modal>
       )}
       {removing && <RemoveDialog employee={removing} onClose={() => setRemoving(null)} />}
+      {deleting && <DeleteForeverDialog employee={deleting} onClose={() => setDeleting(null)} />}
       {restoring && <RestoreDialog employee={restoring} onClose={() => setRestoring(null)} />}
       {editing && <EmployeeDialog key={editing.id} employee={editing} onClose={() => setEditing(null)} />}
     </>

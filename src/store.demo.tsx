@@ -106,6 +106,12 @@ export function DemoStoreProvider({ children }: { children: ReactNode }) {
       },
       removeEmployee: async (id, lastDay) => change(id, (e) => ({ ...e, removed: { lastDay, by } })),
       restoreEmployee: async (id) => change(id, (e) => ({ ...e, removed: undefined })),
+      deleteEmployeeForever: async (id) =>
+        here((o) => ({
+          ...o,
+          all: o.all.filter((e) => e.id !== id),
+          leaves: Object.fromEntries(Object.entries(o.leaves).filter(([k]) => !k.startsWith(`${id}|`))),
+        })),
       markLeave: async (id, date, reason) =>
         here((o) => ({ ...o, leaves: { ...o.leaves, [punchKey(id, date)]: { by, markedOn: today, reason } } })),
       cancelLeave: async (id, date) =>
